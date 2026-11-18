@@ -1,0 +1,9 @@
+{
+  "run_id": "formal_dqn_seed0",
+  "started_at": "2026-11-18T14:59:10+08:00",
+  "config_sha256": "f945b028340ed51a99486149dd24b36ef3df5cbd70559562964f983dac94b809",
+  "purpose": "controlled comparison DQN vs Double DQN on SuperMarioBros-1-1-v0",
+  "algorithm": "dqn",
+  "seed": 0,
+  "budget_agent_decisions": 1000000
+}

@@ -1,0 +1,35 @@
+{
+  "n": 1,
+  "clear_rate": 0.0,
+  "death_rate": 1.0,
+  "timeout_rate": 0.0,
+  "failures": {
+    "death": 1
+  },
+  "raw_return": {
+    "mean": 1334.0,
+    "std": 0.0,
+    "min": 1334.0,
+    "max": 1334.0
+  },
+  "max_x_pos": {
+    "mean": 1417.0,
+    "std": 0.0,
+    "min": 1417.0,
+    "max": 1417.0
+  },
+  "episode_length_decisions": {
+    "mean": 151.0,
+    "std": 0.0,
+    "min": 151.0,
+    "max": 151.0
+  },
+  "episode_length_frames": {
+    "mean": 603.0,
+    "std": 0.0,
+    "min": 603.0,
+    "max": 603.0
+  },
+  "agent_step": 1000000,
+  "kind": "final"
+}
