@@ -1,0 +1,40 @@
+# Short end-to-end trial: system validation, NOT a learning experiment.
+env:
+  env_id: SuperMarioBros-1-1-v0
+  action_set: SIMPLE_MOVEMENT
+  frame_skip: 4
+  max_episode_decisions: 1000
+  render_mode: null
+
+preprocess:
+  gray_size: 84
+  stack: 4
+
+agent:
+  gamma: 0.99
+  lr: 0.0001
+  batch_size: 32
+  replay_size: 10000
+  warmup_agent_steps: 1000
+  train_every: 4
+  target_sync_updates: 100
+  epsilon_start: 1.0
+  epsilon_end: 0.05
+  epsilon_decay_agent_steps: 5000
+  double_dqn: true
+  huber_delta: 1.0
+  grad_clip: 10.0
+  eval_epsilon: 0.0
+  optimizer: adam
+  device: cuda
+
+train:
+  seed: 0
+  total_agent_steps: 5000
+  eval_every_agent_steps: 2500
+  eval_episodes: 2
+  eval_seeds: [0, 1]
+  checkpoint_every_agent_steps: 2500
+  log_update_every: 50
+  max_wall_clock_min: 0.0
+  out_root: runs

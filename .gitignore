@@ -1,0 +1,15 @@
+# Environments and downloaded artifacts (stay on X:, not in git)
+.venv/
+wheels/
+pip-cache/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Training outputs: weights, videos, logs are large and machine-specific.
+runs/
+artifacts/
+
+# Local tooling
+.pytest_cache/
+.ipynb_checkpoints/
