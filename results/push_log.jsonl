@@ -6,3 +6,4 @@
 {"ts": "2026-11-18T15:59:17.133132", "run_id": "formal_dqn_seed0", "committed": true, "pushed": true, "push_error": null}
 {"ts": "2026-11-18T16:29:22.750558", "run_id": "formal_dqn_seed0", "committed": true, "pushed": true, "push_error": null}
 {"ts": "2026-11-18T16:50:56.657386", "run_id": "formal_dqn_seed0", "committed": true, "pushed": true, "push_error": null}
+{"ts": "2026-11-18T17:21:00.889339", "run_id": "formal_double_dqn_seed1", "committed": true, "pushed": true, "push_error": null}
