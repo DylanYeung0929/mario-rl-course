@@ -34,7 +34,11 @@ agent:
 
 train:
   seed: 0
-  total_agent_steps: 1000000
+  # Original target was 1,000,000.  After run 3 hit the 120-min wall-clock
+  # guard at ~0.93M (external GPU contention), the remaining runs use the
+  # common completed budget 900,000 so the comparison stays uniform and inside
+  # the 12-hour target.  Runs 1-3 keep their 1M checkpoints as supplementary.
+  total_agent_steps: 900000
   # Evaluation is deterministic: one greedy episode per checkpoint is enough;
   # repeated seeds would replay identical trajectories.
   eval_every_agent_steps: 100000

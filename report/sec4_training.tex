@@ -212,7 +212,8 @@ Double DQN seed2、DQN seed2。
 \subsection{正式运行完成情况}
 
 6 次运行的实际完成量、墙钟时间、评测与失败记录见表~\ref{tab:runs}
-（自动生成）。总墙钟约 \TotalWallH{} 小时，完成 \TotalRunsCompleted/6 次；
-总交互量为 \TotalDecisions{} 个智能体决策、\TotalFrames{} 个底层帧、
-\TotalUpdates{} 次优化器更新。若某次触发 120 分钟保护或失败重试，表中
-保留实际数值与原因，不做静默裁剪。
+（自动生成）。总墙钟约 \TotalWallH{} 小时，完整完成 1M 的运行数为
+\AllCompleted/6；总交互量为 \TotalDecisions{} 个智能体决策、
+\TotalFrames{} 个底层帧、\TotalUpdates{} 次优化器更新。若某次触发
+120 分钟保护或失败重试，表中保留实际数值与原因，不做静默裁剪；主比较
+统一使用所有运行共同完成的最小检查点 \CommonStep{}。
