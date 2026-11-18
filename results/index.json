@@ -110,5 +110,61 @@
     "final_checkpoint_sha256": "37d0fdb328f13c5927ca0e130e4d30b6b8ff90b08224912e27126efce074b50e",
     "config_sha256": "f945b028340ed51a99486149dd24b36ef3df5cbd70559562964f983dac94b809",
     "git_commit": "1ca1e5df784b2ac056f65facf63d748fbb665a2d"
+  },
+  {
+    "run_id": "formal_double_dqn_seed1",
+    "algorithm": "double_dqn",
+    "seed": 1,
+    "started_at": "2026-11-18T16:50:56",
+    "command": "X:\\mario-rl-course\\.venv\\Scripts\\python.exe -m mario_rl.train --config configs/formal.yaml --run-id formal_double_dqn_seed1 --seed 1",
+    "attempts": 1,
+    "exit_code": 0,
+    "finished_at": "2026-11-18T18:51:13",
+    "wall_min": 120.27,
+    "console_log": "X:\\mario-rl-course\\runs\\orchestrator_logs\\formal_double_dqn_seed1.console.log",
+    "stop_reason": "wall_clock",
+    "agent_steps": 920870,
+    "env_frames": 3675022,
+    "updates": 225218,
+    "episodes": 7413,
+    "agent_steps_per_s": 127.9,
+    "final_eval": {
+      "n": 1,
+      "clear_rate": 0.0,
+      "death_rate": 1.0,
+      "timeout_rate": 0.0,
+      "failures": {
+        "death": 1
+      },
+      "raw_return": {
+        "mean": 618.0,
+        "std": 0.0,
+        "min": 618.0,
+        "max": 618.0
+      },
+      "max_x_pos": {
+        "mean": 680.0,
+        "std": 0.0,
+        "min": 680.0,
+        "max": 680.0
+      },
+      "episode_length_decisions": {
+        "mean": 65.0,
+        "std": 0.0,
+        "min": 65.0,
+        "max": 65.0
+      },
+      "episode_length_frames": {
+        "mean": 258.0,
+        "std": 0.0,
+        "min": 258.0,
+        "max": 258.0
+      },
+      "agent_step": 920870,
+      "kind": "final"
+    },
+    "final_checkpoint_sha256": "c9f990736857b580785c20927c43ca09cf4131927111bc78bee142d478d26d0a",
+    "config_sha256": "01d63bdf81d6172d0d96e3f41ea1b70ff20c9e6923a321ece1610b5da259b7c9",
+    "git_commit": "a39d1822196b0cec1e55e8b178c5622f290cd1dd"
   }
 ]

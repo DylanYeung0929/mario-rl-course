@@ -1,10 +1,10 @@
 {
-  "updated_at": "2026-11-18T18:51:08",
+  "updated_at": "2026-11-18T18:51:13",
   "run_id": "formal_double_dqn_seed1",
-  "status": "running",
+  "status": "finished",
   "algorithm": "double_dqn",
   "seed": 1,
-  "elapsed_min": 120.2,
+  "elapsed_min": 120.3,
   "episodes": 7413,
   "updates_logged": 2252,
   "last_episode": {
