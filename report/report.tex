@@ -1,0 +1,90 @@
+\documentclass[11pt,a4paper,fontset=none]{ctexart}
+
+% ---------- Page and typography ----------
+\usepackage[a4paper,margin=2.4cm,headheight=14pt]{geometry}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\setsansfont{Arial}
+\setmonofont{Consolas}
+\setCJKmainfont{SimSun}[AutoFakeBold=2.0,AutoFakeSlant=0.2]
+\setCJKsansfont{SimHei}[AutoFakeBold=2.0]
+\setCJKmonofont{SimSun}
+\newCJKfontfamily\heiti{SimHei}[AutoFakeBold=2.0]
+\usepackage{amsmath}
+\usepackage{unicode-math}
+\setmathfont{Cambria Math}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{setspace}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{amsthm}
+
+\ctexset{
+  section/format={\Large\bfseries\heiti},
+  subsection/format={\large\bfseries\heiti},
+  subsubsection/format={\normalsize\bfseries\heiti},
+  paragraph/format={\normalsize\bfseries\heiti}
+}
+\setstretch{1.32}
+\setlength{\parindent}{2em}
+\captionsetup{font=small,labelfont=bf}
+\hypersetup{colorlinks=true,linkcolor=blue!55!black,urlcolor=blue!55!black,citecolor=blue!55!black}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small 具身智能基础\quad 作业四}
+\fancyhead[R]{\small 基于 Double DQN 的马里奥视觉控制}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\input{generated/macros.tex}
+
+\title{具身智能基础作业四：\\[4pt]
+基于 CNN + Double DQN 的 Super Mario Bros 1-1 视觉控制}
+\author{姓名：\underline{\hspace{3.2cm}}\qquad 学号：\underline{\hspace{3.2cm}}}
+\date{\today}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{3cm}
+  {\heiti\zihao{2} 具身智能基础\quad 作业四}\\[1.2cm]
+  {\heiti\zihao{3} 强化学习实现控制或操作任务}\\[2.0cm]
+  {\heiti\zihao{2} 基于 CNN + Double DQN 的\\[6pt] Super Mario Bros 1-1 视觉控制}\\[2.5cm]
+  {\zihao{4}
+  \begin{tabular}{rl}
+    姓\qquad 名：& \underline{\hspace{4.2cm}}\\[10pt]
+    学\qquad 号：& \underline{\hspace{4.2cm}}\\[10pt]
+    学\qquad 院：& \underline{\hspace{4.2cm}}\\[10pt]
+    日\qquad 期：& \underline{\hspace{4.2cm}}
+  \end{tabular}}
+  \vfill
+  {\small 代码仓库：\url{https://github.com/DylanYeung0929/mario-rl-course}\\
+  代码 commit：\texttt{\CodeCommit}}
+\end{titlepage}
+
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+\input{sec1_task.tex}
+\input{sec2_theory.tex}
+\input{sec3_code.tex}
+\input{sec4_training.tex}
+\input{sec5_results.tex}
+\input{sec6_self.tex}
+\input{sec7_refs.tex}
+\input{sec8_appendix.tex}
+
+\end{document}

@@ -1,11 +1,11 @@
 <!doctype html><html><head><meta charset="utf-8">
 <style>
 html,body{margin:0;padding:0;background:#ffffff;}
-body{width:1500px;}
-.hdr{font-family:Consolas,'Microsoft YaHei',monospace;font-size:16px;font-weight:bold;
+body{width:max-content;min-width:600px;}
+.hdr{font-family:Consolas,'Microsoft YaHei',monospace;font-size:18px;font-weight:bold;
      padding:12px 18px;border-bottom:2px solid #1f4e79;color:#1f2937;background:#eef3f9;}
 .hdr .tag{display:inline-block;background:#1f4e79;color:#fff;padding:2px 8px;margin-right:8px;border-radius:3px;}
-.hdr .meta{float:right;font-weight:normal;font-size:13px;color:#4b5563;padding-top:3px;}
+.hdr .meta{display:block;font-weight:normal;font-size:12px;color:#4b5563;padding-top:3px;white-space:nowrap;}
 .code{padding:12px 18px 18px 18px;}
 pre { line-height: 125%; }
 td.linenos .normal { color: #666666; background-color: transparent; padding-left: 5px; padding-right: 5px; }
@@ -83,16 +83,18 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 .highlight .vm { color: #BB60D5 } /* Name.Variable.Magic */
 .highlight .il { color: #40A070 } /* Literal.Number.Integer.Long */
 .highlight{background:#fff;}
-.highlight pre{font-family:Consolas,'Microsoft YaHei',monospace;font-size:15px;line-height:21px;margin:0;}
+.highlight pre{font-family:Consolas,'Microsoft YaHei',monospace;font-size:17px;line-height:23px;margin:0;}
 .highlight table{border-spacing:0;}
 .highlight td{padding:0;vertical-align:top;}
 .highlight .lineno{color:#9aa4b2;padding-right:14px;text-align:right;user-select:none;}
-</style></head><body><div class="hdr"><span class="tag">S14</span> ε线性衰减<span class="meta">src/mario_rl/train.py : L62–L65 &nbsp;|&nbsp; commit 4f35c0a &nbsp;|&nbsp; 2026-11-18</span></div><div class="code"><div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span class="normal">62</span>
+</style></head><body><div class="hdr"><span class="tag">S14</span> ε线性衰减<span class="meta">src/mario_rl/train.py : L62–L66 &nbsp;|&nbsp; 7c579a6</span></div><div class="code"><div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span class="normal">62</span>
 <span class="normal">63</span>
 <span class="normal">64</span>
-<span class="normal">65</span></pre></div></td><td class="code"><div><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">epsilon_by_step</span><span class="p">(</span><span class="n">step</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">cfg</span><span class="p">:</span> <span class="n">Config</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="normal">65</span>
+<span class="normal">66</span></pre></div></td><td class="code"><div><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">epsilon_by_step</span><span class="p">(</span><span class="n">step</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">cfg</span><span class="p">:</span> <span class="n">Config</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
     <span class="n">a</span> <span class="o">=</span> <span class="n">cfg</span><span class="o">.</span><span class="n">agent</span>
     <span class="k">if</span> <span class="n">step</span> <span class="o">&gt;=</span> <span class="n">a</span><span class="o">.</span><span class="n">epsilon_decay_agent_steps</span><span class="p">:</span>
         <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">epsilon_end</span><span class="p">)</span>
+    <span class="n">frac</span> <span class="o">=</span> <span class="n">step</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">epsilon_decay_agent_steps</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
 </pre></div></td></tr></table></div>
 </div></body></html>

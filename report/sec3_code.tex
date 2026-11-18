@@ -1,0 +1,309 @@
+\section{系统实现与代码对应分析}\label{sec:code}
+
+本节回答三个问题：程序由哪些部分组成；每一部分对应算法的哪一步；这些
+对应关系如何从最终源码中验证。所有截图均由最终源码自动排版生成，包含
+文件名、真实行号和代码 commit；截图不是手绘或图像生成工具伪造的。
+
+\subsection{工程结构}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{代码结构与职责。}
+  \label{tab:code-structure}
+  \begin{tabular}{ll}
+    \toprule
+    路径 & 职责 \\
+    \midrule
+    \texttt{src/mario\_rl/envs.py} & 环境构造、7 动作集、动作语义 \\
+    \texttt{src/mario\_rl/preprocess.py} & 灰度、缩放、4 帧堆叠与回合边界 \\
+    \texttt{src/mario\_rl/replay.py} & uint8 环形经验回放、采样 \\
+    \texttt{src/mario\_rl/model.py} & CNN Q 网络 \\
+    \texttt{src/mario\_rl/agent.py} & 动作选择、TD 目标、损失/反传、目标网络 \\
+    \texttt{src/mario\_rl/train.py} & 训练循环、日志、评测调度、检查点 \\
+    \texttt{src/mario\_rl/evaluate.py} & 独立评测、指标、录像 \\
+    \texttt{src/mario\_rl/utils.py} & 检查点、RNG、资源遥测、哈希 \\
+    \texttt{configs/formal.yaml} & 正式比较的唯一配置 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{环境、动作与观测预处理}
+
+\texttt{make\_env()} 先用 \texttt{gym.make} 创建
+\texttt{SuperMarioBros-1-1-v0}，再用 \texttt{JoypadSpace} 把 8 位按键位掩码
+映射为 \texttt{SIMPLE\_MOVEMENT} 的 7 个离散动作（图~\ref{fig:S1}）。
+环境构造只做这一层包装，训练和评测共用同一函数，避免两边动作语义不一致。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{code_shots/S1.png}
+  \caption{环境与动作集构建（\texttt{envs.py}:18--35，commit \CodeCommit）。}
+  \label{fig:S1}
+\end{figure}
+
+观测处理顺序严格固定为：RGB 240$\times$256$\times$3 \texttt{uint8}
+$\rightarrow$ OpenCV 灰度 $\rightarrow$ \texttt{INTER\_AREA} 缩放到
+84$\times$84 \texttt{uint8} $\rightarrow$ 最近 4 帧堆叠 $(4,84,84)$。
+归一化不在预处理中做，而是在网络前向时除以 255，因此回放池和检查点都保持
+\texttt{uint8}（图~\ref{fig:S2}）。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.72\textwidth]{code_shots/S2.png}
+  \caption{灰度与缩放（\texttt{preprocess.py}:22--28）。}
+  \label{fig:S2}
+\end{figure}
+
+帧堆叠使用固定长度缓冲区；\texttt{reset()} 用新回合的第一帧填满全部 4 个
+槽位，\texttt{push()} 左移后写入最新帧（图~\ref{fig:S3}）。这一设计保证
+回合边界不会把上一回合的帧带入下一回合。动作重复在训练循环中完成，而不是
+在堆叠器里，因为中途终止时必须立即停止重复。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.72\textwidth]{code_shots/S3.png}
+  \caption{4 帧堆叠与回合边界（\texttt{preprocess.py}:31--47）。}
+  \label{fig:S3}
+\end{figure}
+
+\subsection{经验回放}
+
+回放池用 6 个并行 \texttt{NumPy} 数组保存：\texttt{obs}、\texttt{next\_obs}
+（均为 \texttt{uint8}）、\texttt{actions}（\texttt{int64}）、
+\texttt{rewards}（\texttt{float32}）、\texttt{terminated} 与
+\texttt{truncated}（\texttt{uint8}）。写入时按环形下标覆盖最旧样本
+（图~\ref{fig:S4}）；采样时均匀抽取下标并返回副本（图~\ref{fig:S5}）。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{code_shots/S4.png}
+  \caption{回放写入（\texttt{replay.py}:31--48）。}
+  \label{fig:S4}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.9\textwidth]{code_shots/S5.png}
+  \caption{回放采样（\texttt{replay.py}:50--60）。}
+  \label{fig:S5}
+\end{figure}
+
+容量 50{,}000 时，观测占用为
+$50000\times4\times84\times84\times1$ 字节 $=1{,}411{,}200{,}000$ 字节；
+\texttt{obs} 与 \texttt{next\_obs} 合计 2{,}822{,}400{,}000 字节，加上
+动作/奖励/终止标志约 0.7 MB，总计 2{,}692.32 MiB（2.63 GiB）。没有使用
+\texttt{float32} 堆叠图像，也没有把回放池写入磁盘。相邻转移共享 3 帧是
+“堆叠拷贝”存储方式的固有冗余；本项目选择这种结构以保持采样和跨回合边界
+简单、可验证。
+
+\subsection{CNN Q 网络}
+
+网络（图~\ref{fig:S6}）与表~\ref{tab:cnn} 一致：3 个卷积层后接 512 维
+全连接和 7 维输出。权重用 Kaiming 正态初始化，偏置置零。输入在
+\texttt{q\_values()} 中转换为 \texttt{float} 并除以 255，网络本身不保存
+归一化状态。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{code_shots/S6.png}
+  \caption{CNN Q 网络（\texttt{model.py}:21--50）。}
+  \label{fig:S6}
+\end{figure}
+
+\subsection{DQN / Double DQN 目标}
+
+目标计算被抽成一个独立函数 \texttt{compute\_td\_targets()}，DQN 与
+Double DQN 在这里分叉（图~\ref{fig:S7}）。当 \texttt{double\_dqn=True} 时，
+先用在线网络 \texttt{argmax} 选动作，再用目标网络 \texttt{gather} 取值；
+否则直接取目标网络的最大值。\texttt{terminated} 作为浮点 mask 乘在
+bootstrap 项上：真实终止为 0，截断为 1。该函数在
+\texttt{compute\_targets()} 中被调用，两个网络的输出在 \texttt{no\_grad}
+上下文中计算。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{code_shots/S7.png}
+  \caption{DQN / Double DQN 目标（\texttt{agent.py}:18--37）。}
+  \label{fig:S7}
+\end{figure}
+
+\subsection{探索、损失与梯度更新}
+
+动作选择（图~\ref{fig:S8}）先用局部随机数生成器判断是否探索；若利用，则在
+\texttt{inference\_mode} 下取 $Q$ 的最大值。训练和评测使用不同的随机数
+生成器，评测的贪心策略不消耗训练 RNG。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{code_shots/S8.png}
+  \caption{$\varepsilon$-贪心动作选择（\texttt{agent.py}:65--69）。}
+  \label{fig:S8}
+\end{figure}
+
+更新函数（图~\ref{fig:S9}）依次完成：取当前动作的 $Q$ 值、在
+\texttt{no\_grad} 下计算目标、Huber 损失、反向传播、梯度裁剪、Adam 更新。
+诊断量（loss、Q 均值、TD 均值、裁剪前梯度范数、是否被裁剪）只在每
+\texttt{log\_update\_every}=100 次更新时计算并同步到 CPU，避免每次更新都
+触发设备同步；其余更新只做反传和参数更新。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{code_shots/S9.png}
+  \caption{损失、反传与梯度裁剪（\texttt{agent.py}:95--115）。}
+  \label{fig:S9}
+\end{figure}
+
+目标网络在构造时加载在线网络参数并冻结梯度；每 1000 次优化器更新调用
+\texttt{sync\_target()} 复制参数（图~\ref{fig:S10}）。复制是硬更新，不是
+Polyak 平均，这与 DQN 原始论文一致。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.42\textwidth]{code_shots/S10.png}
+  \caption{目标网络同步（\texttt{agent.py}:133--134）。}
+  \label{fig:S10}
+\end{figure}
+
+$\varepsilon$ 的线性衰减由 \texttt{epsilon\_by\_step()} 实现
+（图~\ref{fig:S14}），单位为智能体决策步；100k 之后恒为 0.05。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{code_shots/S14.png}
+  \caption{$\varepsilon$ 线性衰减（\texttt{train.py}:62--66）。}
+  \label{fig:S14}
+\end{figure}
+
+\subsection{训练循环：动作重复、回放与更新}
+
+训练循环把“决策”和“底层帧”分开计数。一次决策内重复执行同一动作最多
+\texttt{frame\_skip}=4 次，若中途 \texttt{terminated} 或 \texttt{truncated}
+则立即停止（图~\ref{fig:S11}）。这一步保证动作重复不会越过终止边界。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{code_shots/S11.png}
+  \caption{动作重复与终止提前停止（\texttt{train.py}:277--295）。}
+  \label{fig:S11}
+\end{figure}
+
+每次决策把当前堆叠观测复制一份作为 $s_t$，执行动作后把最终观测压入堆叠作为
+$s_{t+1}$，再写入回放（图~\ref{fig:S12}）。截断标志由“环境截断或达到决策
+上限”共同决定；真实终止单独保存。由于 \texttt{env.reset()} 发生在
+\texttt{replay.push()} 之后，截断转移的 \texttt{next\_obs} 是真实最终观测。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{code_shots/S12.png}
+  \caption{回放写入与截断 bootstrap（\texttt{train.py}:301--314）。}
+  \label{fig:S12}
+\end{figure}
+
+预热 20{,}000 个决策后，每 4 个决策做一次优化器更新（图~\ref{fig:S13}）。
+每次更新从回放池采样 32 条转移；每 1000 次更新同步目标网络。日志中同时
+记录 \texttt{target\_sync\_updates} 和 \texttt{target\_sync\_count}，便于
+核对目标网络实际同步了多少次。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{code_shots/S13.png}
+  \caption{优化更新与目标网络周期（\texttt{train.py}:317--328）。}
+  \label{fig:S13}
+\end{figure}
+
+\subsection{评测与录像}
+
+评测函数 \texttt{run\_episode()}（图~\ref{fig:S15}）使用独立环境和独立
+随机数生成器，按贪心策略交互，逐帧累计回报、分量、最远位置，并可选地把
+RGB 帧流式写入 H.264 视频。它不调用 \texttt{agent.update()}，也不修改
+回放池或训练计数器。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{code_shots/S15.png}
+  \caption{评测回合与录像（\texttt{evaluate.py}:34--79，长函数取开头部分）。}
+  \label{fig:S15}
+\end{figure}
+
+评测结束后显式处理“达到决策上限”的情况，把失败原因分类为 clear、death、
+timeout 或 incomplete（图~\ref{fig:S15b}）。这一步修正了早期版本把所有
+达到上限的回合记为 \texttt{incomplete} 的问题，保证失败统计诚实。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{code_shots/S15b.png}
+  \caption{评测失败分类（\texttt{evaluate.py}:101--118）。}
+  \label{fig:S15b}
+\end{figure}
+
+\subsection{检查点与恢复}
+
+检查点保存在线网络、目标网络、优化器状态、训练计数器、$\varepsilon$ 进度、
+配置和 Python/NumPy/PyTorch/CUDA 随机数状态（图~\ref{fig:S16}）。保存采用
+“临时文件 + 原子替换”，并返回 SHA256。加载使用
+\texttt{torch.load(weights\_only=True)}，只允许张量和基本类型，降低反序列化
+风险（图~\ref{fig:S17}）。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{code_shots/S16.png}
+  \caption{检查点保存（\texttt{utils.py}:148--172）。}
+  \label{fig:S16}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{code_shots/S17.png}
+  \caption{检查点加载（\texttt{utils.py}:175--182）。}
+  \label{fig:S17}
+\end{figure}
+
+回放池和模拟器状态\emph{不}写入检查点，因此从检查点恢复时会重新预热，
+不是逐步精确续训。这一点在 README、调试记录和报告第~\ref{sec:training} 节
+中均明确说明。
+
+\subsection{正式实验配置}
+
+正式配置（图~\ref{fig:S18}）固定了共同超参数：$\gamma=0.99$、Adam
+学习率 $10^{-4}$、batch 32、回放 50{,}000、预热 20{,}000 决策、
+每 4 个决策更新一次、目标网络每 1000 次更新同步、$\varepsilon$ 在
+100{,}000 决策内从 1.0 线性降到 0.05、梯度裁剪阈值 40。DQN 与 Double DQN
+只通过命令行 \texttt{--double-dqn/--no-double-dqn} 切换，其余完全一致。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{code_shots/S18.png}
+  \caption{正式受控比较配置（\texttt{configs/formal.yaml}）。}
+  \label{fig:S18}
+\end{figure}
+
+\subsection{算法环节—公式—代码—截图对应表}
+
+\begin{table}[htbp]
+  \centering
+  \scriptsize
+  \caption{算法环节与代码位置对应关系。所有行号来自最终源码 commit \CodeCommit。}
+  \label{tab:correspondence}
+  \begin{tabular}{p{2.6cm}p{3.4cm}p{4.3cm}p{3.2cm}c}
+    \toprule
+    算法环节 & 数学/逻辑 & 代码位置 & 输入 $\rightarrow$ 输出 & 截图 \\
+    \midrule
+    环境与动作 & $a\in\{0,\dots,6\}$ & \texttt{envs.py}:18--35 & 动作编号 $\rightarrow$ 7 动作语义 & S1 \\
+    预处理 & $s_t=$gray/resize/stack & \texttt{preprocess.py}:22--47 & RGB 帧 $\rightarrow(4,84,84)$ uint8 & S2--S3 \\
+    经验回放 & $\mathcal{D}\leftarrow\mathcal{D}\cup\{(s,a,r,s',d)\}$ & \texttt{replay.py}:31--60 & 转移 $\rightarrow$ 小批量 & S4--S5 \\
+    CNN & $Q_\theta(s,\cdot)$ & \texttt{model.py}:21--50 & $(B,4,84,84)$ $\rightarrow(B,7)$ & S6 \\
+    Double 目标 & 式~\eqref{eq:double-target} & \texttt{agent.py}:18--37 & $r,d,Q_\theta(s'),Q_{\theta^-}(s')$ $\rightarrow y$ & S7 \\
+    探索 & 式~\eqref{eq:epsilon} & \texttt{train.py}:62--68; \texttt{agent.py}:65--69 & $t,\varepsilon$ $\rightarrow a$ & S8, S14 \\
+    Huber 损失 & 式~\eqref{eq:huber} & \texttt{agent.py}:95--115 & $(s,a,r,s',d)$ $\rightarrow$ loss, $\nabla_\theta$ & S9 \\
+    梯度更新 & $\theta\leftarrow\theta-\alpha\nabla_\theta L$ & \texttt{agent.py}:95--115 & loss $\rightarrow$ 更新后 $\theta$ & S9 \\
+    目标网络 & $\theta^-\leftarrow\theta$ 每 1000 次更新 & \texttt{agent.py}:133--134 & $\theta$ $\rightarrow\theta^-$ & S10 \\
+    动作重复 & $a$ 重复 4 帧，终止即停 & \texttt{train.py}:277--295 & $a$ $\rightarrow$ 4 帧转移 & S11 \\
+    终止/截断 & 式~\eqref{eq:done-mask} & \texttt{train.py}:301--314 & 终止标志 $\rightarrow$ store & S12 \\
+    优化调度 & 每 4 决策 1 次更新 & \texttt{train.py}:317--328 & 计数器 $\rightarrow$ 更新/同步 & S13 \\
+    评测 & $\pi(s)=\arg\max Q_\theta$ & \texttt{evaluate.py}:34--106 & 检查点 $\rightarrow$ 指标/视频 & S15--S15b \\
+    检查点 & 参数 + 优化器 + RNG & \texttt{utils.py}:148--182 & 文件 $\leftrightarrow$ 训练状态 & S16--S17 \\
+    配置 & 共同超参数 & \texttt{configs/formal.yaml} & 算法开关 $\rightarrow$ 运行 & S18 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

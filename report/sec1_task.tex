@@ -1,0 +1,104 @@
+\section{任务、环境与控制目标}\label{sec:task}
+
+\subsection{任务选择}
+
+本作业要求在仿真场景中完成一个具有“对某一对象操控属性”的强化学习任务。
+本项目选择 \textbf{Super Mario Bros 1-1}：智能体只接收游戏画面像素，输出
+手柄按键组合，控制马里奥向右移动、跳跃、躲避敌人与障碍，最终触碰旗杆。
+与倒立摆等低维状态任务相比，该任务同时包含高维视觉输入、部分可观测性、
+延迟奖励和稀疏的通关信号，更接近具身智能中“感知—决策—控制”的闭环。
+
+选择固定关卡 1-1 而不是完整游戏，是为了把研究问题限制在\emph{单一确定性
+场景中的视觉控制}：关卡布局、敌人初始位置和游戏物理固定，便于在相同环境
+交互预算下比较 DQN 与 Double DQN。本文不声称结果可以泛化到其他关卡。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.52\textwidth]{figures/game_1_1.png}
+  \caption{Super Mario Bros 1-1 的初始画面（RGB 240$\times$256）。智能体只能
+  看到这一画面，不知道关卡地图、敌人位置或马里奥的内部状态。}
+  \label{fig:game}
+\end{figure}
+
+\subsection{仿真环境与接口}
+
+环境由 \texttt{gym-super-mario-bros 9.1.0} 提供，底层是 \texttt{nes-py 9.0.1}
+实现的 NES 模拟器；环境遵循 Gymnasium API。实际使用的环境 ID 为
+\texttt{SuperMarioBros-1-1-v0}，ROM 随 Python 包自带，未从外部下载 ROM。
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{任务与环境配置。}
+  \label{tab:env}
+  \begin{tabular}{ll}
+    \toprule
+    项目 & 配置 \\
+    \midrule
+    环境 ID & \texttt{SuperMarioBros-1-1-v0} \\
+    观测 & RGB $240\times256\times3$，\texttt{uint8} \\
+    动作 & \texttt{SIMPLE\_MOVEMENT}，7 个离散动作 \\
+    底层帧率 & 60 Hz（NES 模拟器） \\
+    帧跳过 & 4 帧/智能体决策 \\
+    回合终止 & 死亡、通关，或达到 3000 个决策的截断上限 \\
+    原始奖励 & 环境返回值，逐帧裁剪到 $[-15,15]$ \\
+    训练预算 & 每次运行 $10^6$ 个智能体决策（约 $4\times10^6$ 帧） \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{动作空间}
+
+原始 NES 手柄是 8 个按键的位掩码（\texttt{Discrete(256)}）。本项目采用
+环境包提供的 \texttt{SIMPLE\_MOVEMENT} 组合，把动作空间压缩为 7 个有明确
+物理含义的离散动作（表~\ref{tab:actions}）。该集合保留向右移动、向左移动、
+跳跃、加速/发射以及组合动作，足以完成 1-1 的移动与跳跃；不加入 \texttt{down}
+和 \texttt{up}，因为 1-1 不需要下蹲或爬藤。
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{动作编号与含义。}
+  \label{tab:actions}
+  \begin{tabular}{cll}
+    \toprule
+    编号 & 组合 & 含义 \\
+    \midrule
+    0 & NOOP & 不按键 \\
+    1 & right & 向右走 \\
+    2 & right + A & 向右走并跳跃（最常用） \\
+    3 & right + B & 向右走并加速/发射 \\
+    4 & right + A + B & 向右加速并跳跃 \\
+    5 & A & 原地跳跃 \\
+    6 & left & 向左走 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{控制目标与成功判据}
+
+强化学习目标是最大化折扣累计奖励。作业层面的“成功”使用环境原生的
+\texttt{flag\_get} 标记：马里奥触碰 1-1 旗杆即为通关。除此之外，本文还
+报告以下指标，避免只用“是否通关”一个稀疏信号：
+
+\begin{itemize}
+  \item \textbf{最远水平位置}：一个回合中马里奥到达的最大 \texttt{x\_pos}，
+        用于衡量相对基线的前进程度；
+  \item \textbf{原始累计回报}：环境返回奖励的回合和（逐帧裁剪后的值），
+        同时记录环境内部未裁剪的回报与 7 个奖励分量；
+  \item \textbf{失败类型}：死亡、超时（达到决策上限）或未完成；
+  \item \textbf{回合长度}：智能体决策数与底层帧数；
+  \item \textbf{推理速度与资源占用}：决策/秒、CPU/GPU/内存。
+\end{itemize}
+
+本文不对位置做“关卡进度百分比”的归一化，因为未通关轨迹的最大位置不能
+当作关卡终点；只有在真实通关轨迹出现时，才可以用该轨迹的终点作为分母。
+在结果部分将明确区分“最远位置提升”和“通关”。
+
+\subsection{代码与实验产物}
+
+代码位于 \texttt{X:\textbackslash mario-rl-course}，并持续推送到 private
+GitHub 仓库 \url{https://github.com/DylanYeung0929/mario-rl-course}。
+每次训练运行都有独立 \texttt{run\_id}，保存配置、代码 commit、命令行、
+随机种子、逐回合日志、优化日志、资源遥测、评测结果、检查点与视频。
+完整交付索引见附录~\ref{app:delivery}。

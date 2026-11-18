@@ -1,0 +1,57 @@
+\section{参考资料与 AI 辅助说明}\label{sec:refs}
+
+\subsection*{参考资料}
+
+\begin{enumerate}[leftmargin=1.8em,label={[\arabic*]}]
+  \item Mnih, V., Kavukcuoglu, K., Silver, D., et al. Human-level control
+        through deep reinforcement learning. \emph{Nature}, 518(7540):529--533, 2015.
+        用于 DQN 的网络结构、经验回放、目标网络与 Huber 损失。
+  \item van Hasselt, H., Guez, A., Silver, D. Deep Reinforcement Learning with
+        Double Q-learning. \emph{AAAI}, 2016. 用于 Double DQN 的偏差分析与目标式。
+  \item Sutton, R. S., Barto, A. G. \emph{Reinforcement Learning: An Introduction}.
+        2nd ed., MIT Press, 2018. 用于 MDP、Bellman 方程与 TD 学习的基本定义。
+  \item Kautenja. gym-super-mario-bros.
+        \url{https://github.com/Kautenja/gym-super-mario-bros}.
+        提供 \texttt{SuperMarioBros-1-1-v0}、动作集与随包 ROM。
+  \item Kautenja. nes-py. \url{https://github.com/Kautenja/nes-py}.
+        提供 NES 模拟器、\texttt{JoypadSpace} 与 \texttt{rgb\_array} 渲染。
+  \item Farama Foundation. Gymnasium Documentation.
+        \url{https://gymnasium.farama.org/}. 用于 Gymnasium API、
+        \texttt{terminated/truncated} 语义与 \texttt{reset(seed=...)}。
+  \item PyTorch. Reinforcement Learning (DQN) Tutorial: Mario.
+        \url{https://pytorch.ac.cn/tutorials/intermediate/mario_rl_tutorial.html}.
+        作业建议的参考教程；本项目仅参考其任务背景与训练流程的组织方式，
+        未复制其训练代码或结果。
+  \item PyTorch Documentation. \url{https://pytorch.org/docs/stable/}.
+        用于 \texttt{torch.save/load}、\texttt{clip\_grad\_norm\_}、
+        \texttt{torch.inference\_mode} 等 API 的用法核对。
+\end{enumerate}
+
+\subsection*{代码复用与参考资源}
+
+本项目没有直接复制任何教程的 \texttt{train.py} 或 \texttt{agent.py}。
+环境构造与动作集来自 \texttt{gym-super-mario-bros} 的公开接口；网络结构、
+回放、TD 目标、训练循环、日志、评测与检查点代码均为本项目自行实现。
+参考教程的用途是确认“Mario + DQN”这一任务组合可行，以及了解常见的
+帧跳过、帧堆叠和回放设置；具体实现以本项目最终源码为准。
+
+ROM 随 \texttt{gym-super-mario-bros} 包提供，未从不明来源下载 ROM，也未
+使用预训练策略作为本项目的训练结果。
+
+\subsection*{AI 辅助说明}
+
+本项目允许 AI 辅助。实际使用范围如下，以便评阅时区分“参考”与“本人工作”：
+
+\begin{itemize}
+  \item \textbf{辅助内容}：环境版本排查（nes-py 的 Windows wheel 约束）、
+        依赖安装与下载脚本、代码骨架与重构建议、日志/图表/LaTeX 排版、
+        文档措辞与一致性检查。
+  \item \textbf{本人负责}：任务与算法选择、实验设计（受控比较、计数器
+        口径、终止/截断语义、评测隔离）、全部训练与评测的实际运行、
+        结果核对、失败原因判断与最终结论。
+  \item \textbf{数据来源}：报告中所有数值、曲线、表格与视频均来自本地
+        \texttt{runs/} 日志与检查点，不使用教程或 AI 生成的结果冒充实验
+        结果。所有代码截图由最终源码自动排版生成，含文件名、行号与
+        commit；没有使用图像生成工具伪造截图。
+  \item \textbf{模型}：Claude Code（本会话模型标识为 deepseek-v4-flash）。
+\end{itemize}

@@ -1,0 +1,218 @@
+\section{调试、训练过程与参数实验}\label{sec:training}
+
+本节按实际发生顺序记录：环境兼容性、全链路验收、吞吐与资源、短程试点、
+发现的问题与参数决策，以及正式 6 次训练的协议。所有数值来自本地日志，
+不以“跑得更远”代替“通关”。
+
+\subsection{环境兼容性：为什么没有沿用旧教程组合}
+
+作业建议参考 PyTorch 官方 Mario 教程。该教程的常见组合是
+\texttt{gym-super-mario-bros==7.4.0}、\texttt{nes-py==8.x} 和较旧的
+Python/Gym。实际查询 PyPI 后得到两个硬约束：
+
+\begin{itemize}
+  \item \texttt{nes-py 8.2.1} 只提供 \texttt{cp39-macosx} wheel，Windows
+        需要本地编译 C++ 扩展；
+  \item \texttt{nes-py 9.0.x} 才提供 \texttt{cp313/cp314-win\_amd64} wheel，
+        并要求 Python $\ge$3.13；对应的 \texttt{gym-super-mario-bros 9.1.0}
+        已迁移到 Gymnasium API。
+\end{itemize}
+
+因此本项目使用 Python 3.13.3 + \texttt{nes-py 9.0.1} +
+\texttt{gym-super-mario-bros 9.1.0} + \texttt{gymnasium 1.4.0}，而不是
+旧教程的 Python 3.8 组合。环境 ID 仍为
+\texttt{SuperMarioBros-1-1-v0}，ROM 由包自带。该选择避免了在 Windows 上
+编译 nes-py 的风险，也保证了 Gymnasium 的 \texttt{terminated/truncated}
+语义可用。
+
+完整版本锁定见 \texttt{environment.lock.txt}，关键版本为：
+Python 3.13.3、PyTorch 2.9.1+cu128、NumPy 2.2.6、Gymnasium 1.4.0、
+gym-super-mario-bros 9.1.0、nes-py 9.0.1、OpenCV 5.1.0.95。
+
+\subsection{全链路验收}
+
+长训前执行了两组验收，全部通过：
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{长训前验收项与结果。}
+  \label{tab:acceptance}
+  \begin{tabular}{p{7.4cm}p{7.6cm}}
+    \toprule
+    检查项 & 结果 \\
+    \midrule
+    reset、随机 step、关卡信息读取 & 通过；x\_pos=40, time=400, life=2 \\
+    RGB 渲染 & 通过；$240\times256\times3$ \texttt{uint8} \\
+    短视频导出 & 通过；300 帧/60 fps，H.264 可读 \\
+    同 seed、同动作确定性 & 通过；133 帧逐像素一致 \\
+    reset(seed) 是否改变初始状态 & \textbf{否}；NES backup 逐位恢复 \\
+    终止传播 & 通过；随机策略 8019 帧后死亡 \\
+    帧堆叠回合边界 & 通过；reset 清空历史，push 顺序正确 \\
+    DQN / Double DQN 目标已知值 & 通过；$[0.5,4.5]$ 与 $[4.5,5.0]$ \\
+    terminated mask & 通过；$[0,4.5]$ \\
+    目标网络冻结/同步 & 通过 \\
+    梯度只更新在线网络 & 通过 \\
+    回放 dtype/形状/终止标记 & 通过；\texttt{uint8}/\texttt{int64} 分离 \\
+    检查点保存/加载（\texttt{weights\_only}） & 通过；加载后复现评测
+    \texttt{max\_x=436, return=196} \\
+    断点恢复 & 通过；计数 300$\rightarrow$400 连续；回放不恢复已记录 \\
+    无 NaN / 梯度有限 & 通过；30k 短跑 loss/Q 全部有限 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+验收产物位于 \texttt{artifacts/env\_check/env\_check.json} 与
+\texttt{artifacts/pipeline\_check/pipeline\_check.json}；其中包括原始 RGB、
+84$\times$84 灰度图、4 帧堆叠示例图与随机策略短视频。
+
+\subsection{吞吐、资源与预算}
+
+在正式训练前测量了三类吞吐：纯环境交互、优化器更新、端到端训练。
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{实测吞吐与资源占用（RTX 4070 Laptop 8GB，i9-14900HX，63.8GB RAM）。}
+  \label{tab:throughput}
+  \begin{tabular}{lll}
+    \toprule
+    场景 & 指标 & 实测 \\
+    \midrule
+    环境 + 预处理 & 原始帧/秒 & 760 \\
+    环境 + 预处理 & 智能体决策/秒 & 190 \\
+    优化器更新 & 单次耗时 & 4.2--7.4 ms \\
+    30k 无评测短跑 & 智能体决策/秒 & 227 \\
+    55k 试点（含 50k 回放） & 智能体决策/秒 & 190 \\
+    训练进程 & CPU & $\approx$97\%（单核瓶颈） \\
+    GPU & 利用率/功耗/温度 & 33\% 平均（峰值 47\%）/ 10 W / 51--52\,$^\circ$C \\
+    PyTorch 显存 & allocated / reserved & 58 MiB / 86 MiB \\
+    进程内存 & RSS 峰值 & 3.8 GiB（含 2.63 GiB 回放） \\
+    检查点 & 单个大小 & 25.8 MiB \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+CPU 仿真是瓶颈，GPU 利用率只有约三分之一；因此没有盲目扩大网络或 batch，
+而是保持 1.69M 参数的 CNN 与 batch 32。按 190 决策/秒、每次 $10^6$ 决策
+估算，单次约 88 分钟；6 次约 9 小时，加上每 100k 的评测与检查点，仍在
+12 小时目标内。
+
+\subsection{参考基线}
+
+在正式训练前记录了三种不学习的参考策略（每个 3 个回合，上限 3000 决策）：
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{参考策略（不是学习结果）。随机策略的多个回合使用不同动作随机种子；
+  固定策略在同一初始状态下轨迹完全相同。}
+  \label{tab:baselines}
+  \begin{tabular}{lrrr}
+    \toprule
+    策略 & 平均最远 x & 平均原始回报 & 失败类型 \\
+    \midrule
+    随机动作 & 930 & 813.7 & 全部死亡 \\
+    NOOP & 40 & $-415.0$ & 全部死亡 \\
+    固定 right+A & 296 & 231.0 & 全部死亡 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+随机策略偶尔能走得很远（3 个回合最大 1415），说明单看“最远位置”容易被
+随机性误导；固定 right+A 在 160 帧内死亡，说明只按住右+跳无法通过第一个
+敌人区域。正式结果将与这些基线对照，并同时报告回报和失败类型。
+
+\subsection{55k 决策试点（不是正式结果）}
+
+用正式配置的超参数（但只跑 55k 决策）做了一次试点：211 个回合，全部死亡，
+0 次通关；最远位置最好 2007，最近 10 个回合平均 752.6，前 10 个回合平均
+725.6。$\varepsilon$ 仍为 0.48，Q 均值约 15，loss 中位数 1.36。这个阶段
+只能说明系统在学习（最好位置超过随机基线均值），不能说明策略已稳定提升，
+更不能据此声称“学会通关”。试点的作用是验证日志、检查点、评测与资源
+监控，而不是产出结论。
+
+\subsection{发现的问题与修复}
+
+调试记录（\texttt{DEBUG\_NOTES.md}）保留了真实报错、复现命令、原因、修复
+和验证结果。主要问题如下：
+
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{旧版 nes-py 无 Windows wheel}：改用 Python 3.13 + 9.x，
+        见第~\ref{sec:training} 节开头。
+  \item \textbf{PyTorch 官方源单线程过慢}：单线程约 0.4 MB/s；改用 16 路
+        HTTP Range 并发下载。第一次分块合并因旧 curl 进程继续写入而重复
+        14.4 MB，ZIP 校验发现 \texttt{functorch/\_C} 损坏；删除两分块、
+        按完整 Range 重新下载并合并后，总字节数与 ZIP 校验通过。
+  \item \textbf{NumPy 标量无法写 JSON}：环境 \texttt{info} 中的
+        \texttt{np.int64} 导致验收脚本在最后写文件时失败；增加统一的
+        \texttt{json\_default} 转换。
+  \item \textbf{检查点不能 \texttt{weights\_only=True} 加载}：保存了
+        \texttt{torch.\_\_version\_\_} 的 \texttt{TorchVersion} 对象；
+        改为 \texttt{str()}，RNG 状态改为纯 tensor/primitives。
+  \item \textbf{评测达到决策上限未标记截断}：早期 \texttt{run\_episode}
+        在循环自然结束后仍记为 \texttt{incomplete}；修复为显式
+        \texttt{truncated=True}，失败类型正确显示 \texttt{timeout}。
+\end{enumerate}
+
+\subsection{梯度裁剪：一个由数据触发的参数决策}
+
+55k 试点的优化日志显示，在 \texttt{grad\_clip=10} 下，90.8\% 的更新
+\texttt{grad\_norm>10}，中位数 28.75，p90 89.71。原因是环境原始奖励在
+$[-15,15]$，4 帧累加后单步回报可达 $\pm 60$，其梯度量级明显大于 Atari
+常用的“奖励裁剪到 $\pm1$”设定。若继续用 10，绝大多数更新都会被缩放，
+有效学习率被压低。
+
+在 30k 决策的短跑中把阈值改为 40：2{,}501 次更新，loss/Q 全部有限，
+末次梯度范数 15.5，未出现发散。正式训练对 DQN 与 Double DQN 统一使用
+\texttt{grad\_clip=40}。需要强调：40 是\emph{试点选定的工程值}，本轮
+\emph{没有}做独立的 clip 消融，因此不能声称“40 一定优于 10”；它只是
+在奖励尺度下更合理、且经短跑验证不炸的阈值。正式日志保留了每次记录的
+裁剪前梯度范数、阈值和是否被裁剪，供事后复核。
+
+\subsection{正式训练协议}
+
+正式比较为 2 种算法 $\times$ 3 个训练 seed（0/1/2），每次
+1{,}000{,}000 个智能体决策，约 $4\times10^6$ 个底层帧。共同配置见
+图~\ref{fig:S18}，唯一差异是 \texttt{--double-dqn} /
+\texttt{--no-double-dqn}。6 次运行串行执行，避免 CPU/GPU 资源竞争；每次
+每 100k 决策做一次贪心评测并保存检查点，单次设 120 分钟墙钟保护。若某次
+未完成 1M，将记录实际完成量，并在分析时使用所有运行共同完成的最小预算，
+不偷偷缩减某一种算法。
+
+每次运行的 \texttt{run\_id}、随机种子、命令行、配置哈希、代码 commit、
+逐回合日志、优化日志、资源遥测、评测记录和检查点 SHA256 均写入
+\texttt{runs/<run\_id>/}；轻量摘要同步到 \texttt{results/} 并提交 Git。
+运行顺序为成对：Double DQN seed0、DQN seed0、Double DQN seed1、DQN seed1、
+Double DQN seed2、DQN seed2。
+
+\subsection{训练过程曲线}
+
+图~\ref{fig:training-curves} 给出 6 个 seed 的训练回合最远位置（原始值与
+50 回合滚动平均）。图~\ref{fig:diagnostics} 给出 loss 与裁剪前梯度范数。
+所有曲线由 \texttt{episodes.jsonl} 和 \texttt{updates.jsonl} 原始记录重绘，
+平滑窗口写在图例中。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_training_curves.png}
+  \caption{6 个正式运行的训练回合最远位置。细线为原始值，粗线为 50 回合
+  滚动平均（窗口写在图例中）。}
+  \label{fig:training-curves}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_diagnostics.png}
+  \caption{优化诊断：Huber loss 与裁剪前梯度范数。细线为原始值，粗线为
+  100 次更新的滚动平均；虚线为正式阈值 40。}
+  \label{fig:diagnostics}
+\end{figure}
+
+\subsection{正式运行完成情况}
+
+6 次运行的实际完成量、墙钟时间、评测与失败记录见表~\ref{tab:runs}
+（自动生成）。总墙钟约 \TotalWallH{} 小时，完成 \TotalRunsCompleted/6 次；
+总交互量为 \TotalDecisions{} 个智能体决策、\TotalFrames{} 个底层帧、
+\TotalUpdates{} 次优化器更新。若某次触发 120 分钟保护或失败重试，表中
+保留实际数值与原因，不做静默裁剪。

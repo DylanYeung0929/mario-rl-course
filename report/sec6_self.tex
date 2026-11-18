@@ -1,0 +1,96 @@
+\section{自我评价、局限与学习收获}\label{sec:self}
+
+\subsection{本项目的完成度}
+
+本项目完成了从环境搭建、观测/动作/奖励设计、CNN + Double DQN 实现、
+训练与评测、检查点与恢复到日志与可视化的完整闭环，并在同一代码路径上
+完成了 DQN 与 Double DQN 的受控比较。与“只跑通一个开源 demo”相比，
+本项目额外做了以下工作：
+
+\begin{itemize}
+  \item 显式区分底层模拟帧、智能体决策、优化器更新三种计数，避免把
+        “训练步数”混为一个数；
+  \item 显式区分真实终止与时间截断，截断使用真实最终观测 bootstrap；
+  \item 逐回合保存环境原生奖励的 7 个分量、裁剪前后回报、最远位置、
+        通关标记、失败类型与动作分布；
+  \item 训练与评测使用独立环境、独立随机数生成器和独立日志；
+  \item 检查点保存在线/目标网络、优化器、计数器、探索进度与 RNG 状态，
+        并用 \texttt{weights\_only=True} 加载；
+  \item 所有曲线可由 JSONL 原始日志重新生成，平滑窗口在图中标注；
+  \item 代码、配置、依赖锁定、调试记录与实验索引持续提交到 private
+        GitHub 仓库。
+\end{itemize}
+
+\subsection{主要学习收获}
+
+\paragraph{算法层面。}
+通过自己实现 TD 目标、Huber 损失、经验回放、目标网络和 $\varepsilon$
+衰减，理解了 DQN 的每个组件分别解决什么问题：回放解决样本相关，目标
+网络解决目标漂移，Huber 损失抑制离群 TD 误差，Double DQN 解决最大化偏差。
+尤其是把“终止/截断”写成显式 mask 后，才真正理解为什么不能把所有
+\texttt{done} 都当成终止。
+
+\paragraph{工程层面。}
+高维视觉 RL 的瓶颈往往不在网络，而在环境交互、数据搬运和日志。实测
+CPU 仿真约 760 帧/秒、GPU 利用率只有约三分之一，说明扩大网络或 batch
+不会带来成比例收益；相反，减少每次更新的设备同步、用 uint8 存回放、
+把评测与训练隔离，才是有意义的优化。
+
+\paragraph{实验方法层面。}
+NES 环境在 reset 时恢复固定 backup 状态，导致同一策略的重复评测完全
+相同。这个小事实直接改变了实验设计：不能把重复评测当作独立样本，必须
+以训练 seed 为统计单位，并如实报告 $n=3$ 的宽置信区间。类似地，随机
+基线偶尔能走很远，提醒我不能用“最远位置”单指标替代通关与失败分析。
+
+\subsection{局限}
+
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{单一关卡}：只在 Super Mario Bros 1-1 上训练与评测，不能
+        外推到其他关卡、其他游戏或真实机器人。
+  \item \textbf{样本量与算力}：每个算法 3 个训练 seed、每次 1M 决策；
+        受 12 小时墙钟预算限制，没有做更多 seed、优先回放、Dueling、
+        Rainbow 或 PPO 对照。
+  \item \textbf{评测确定性}：主评测是 1 个贪心回合，虽然避免了“重复
+        seed 假独立”，但也无法估计策略在随机初始状态下的方差。
+  \item \textbf{无独立裁剪消融}：\texttt{grad\_clip=40} 是试点选定的
+        工程值，只做了 30k 稳定性验证，没有做 10/20/40/80 的独立消融，
+        因此不能声称它是最优值。
+  \item \textbf{奖励口径}：训练使用环境返回的逐帧裁剪奖励，虽然日志
+        同时保存未裁剪总和，但训练目标本身没有使用未裁剪值；这是为了
+        保持与环境官方接口一致。
+  \item \textbf{回放不落盘}：检查点不包含回放池与模拟器状态，恢复后
+        需要重新预热，不是逐步精确续训。
+  \item \textbf{大文件备份}：权重与视频只存在 X 盘，Git 只记录路径、
+        大小与 SHA256；未配置网盘同步，因此这些文件目前只有本地副本。
+\end{enumerate}
+
+\subsection{如果继续做}
+
+\begin{itemize}
+  \item 增加训练 seed 到 5--10 个，并报告通关率的置信区间；
+  \item 做帧堆叠长度、目标网络同步周期、梯度裁剪阈值的独立消融；
+  \item 加入 Dueling 结构或优先回放，但保持相同交互预算；
+  \item 在多个关卡上评测泛化，或加入随机初始状态以估计策略方差；
+  \item 将评测从“1 个贪心回合”扩展为“贪心 + 少量 $\varepsilon$ 回合”，
+        同时明确后者的相关性；
+  \item 把回放池或模拟器状态纳入检查点，支持精确续训。
+\end{itemize}
+
+\subsection{对作业评分点的对应}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{作业评分点与本报告章节的对应。}
+  \label{tab:rubric}
+  \begin{tabular}{ll}
+    \toprule
+    评分点（分值） & 本报告位置 \\
+    \midrule
+    算法原理与知识点（35\%） & 第~\ref{sec:theory} 节 \\
+    代码功能与算法对应、程序截图（25\%） & 第~\ref{sec:code} 节，表~\ref{tab:correspondence}，图~\ref{fig:S1}--\ref{fig:S18} \\
+    调试、训练过程与中间结果（25\%） & 第~\ref{sec:training} 节，图~\ref{fig:training-curves}、\ref{fig:diagnostics} \\
+    最终效果与自我评估（15\%） & 第~\ref{sec:results} 节与本节 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

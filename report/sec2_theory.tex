@@ -1,0 +1,251 @@
+\section{强化学习与 DQN / Double DQN 原理}\label{sec:theory}
+
+\subsection{马尔可夫决策过程与目标}
+
+把游戏交互建模为马尔可夫决策过程
+$\mathcal{M}=(\mathcal{S},\mathcal{A},P,R,\gamma)$。在时刻 $t$，智能体观测
+$s_t\in\mathcal{S}$，选择动作 $a_t\in\mathcal{A}$，环境转移到 $s_{t+1}$ 并
+给出奖励 $r_{t+1}=R(s_t,a_t)$。策略 $\pi(a\mid s)$ 定义在状态下的动作分布。
+从 $t$ 开始的折扣回报为
+\begin{equation}
+G_t = \sum_{k=0}^{\infty}\gamma^{k} r_{t+k+1},\qquad 0\le\gamma<1 .
+\end{equation}
+动作价值函数与状态价值函数分别为
+\begin{equation}
+Q^{\pi}(s,a)=\mathbb{E}_{\pi}\left[G_t\mid s_t=s,a_t=a\right],\qquad
+V^{\pi}(s)=\mathbb{E}_{a\sim\pi}\left[Q^{\pi}(s,a)\right].
+\end{equation}
+最优动作价值 $Q^{*}(s,a)=\max_{\pi}Q^{\pi}(s,a)$ 满足 Bellman 最优方程
+\begin{equation}
+Q^{*}(s,a)=\mathbb{E}_{s'\sim P}\left[r+\gamma\max_{a'}Q^{*}(s',a')\mid s,a\right].
+\label{eq:bellman}
+\end{equation}
+只要得到 $Q^{*}$，最优策略就是 $\pi^{*}(s)=\arg\max_a Q^{*}(s,a)$。本任务
+的状态是像素画面，状态空间巨大且连续，无法用表格存储 $Q$，因此使用神经
+网络 $Q_\theta(s,a)$ 近似。
+
+\subsection{深度 Q 网络（DQN）}
+
+DQN 用卷积神经网络输出每个离散动作的 $Q$ 值，并用三个机制稳定训练。
+
+\paragraph{时序差分目标。}
+从回放池采样一个转移 $(s,a,r,s',d)$，其中 $d\in\{0,1\}$ 表示
+\emph{真实终止}（死亡或通关）。标准 DQN 的目标为
+\begin{equation}
+y^{\mathrm{DQN}} = r + \gamma(1-d)\max_{a'}Q_{\theta^-}(s',a'),
+\label{eq:dqn-target}
+\end{equation}
+其中 $\theta^-$ 是目标网络参数。损失采用 Huber 函数
+\begin{equation}
+L(\theta)=\mathbb{E}_{(s,a,r,s',d)}\left[
+\ell_\delta\left(Q_\theta(s,a)-y\right)\right],
+\qquad
+\ell_\delta(x)=
+\begin{cases}
+\dfrac{1}{2}x^2, & |x|\le\delta,\\[4pt]
+\delta\left(|x|-\dfrac{1}{2}\delta\right), & |x|>\delta,
+\end{cases}
+\label{eq:huber}
+\end{equation}
+并对 $\theta$ 做梯度下降。Huber 损失在误差较小时近似均方误差，在误差较大
+时退化为绝对值损失，能降低离群 TD 误差的影响。
+
+\paragraph{经验回放。}
+连续的游戏帧高度相关，直接在线更新会破坏样本独立同分布假设。经验回放池
+$\mathcal{D}$ 保存最近的转移，每次从中均匀采样一个小批量。这样同一批数据
+可以被多次使用，降低样本相关性，并平滑数据分布。本文使用容量 50{,}000 的
+环形缓冲区，观测以 \texttt{uint8} 保存。
+
+\paragraph{目标网络。}
+若用同一个网络同时产生预测和目标，目标会随参数更新而移动，容易发散。
+DQN 维护一个延迟更新的目标网络 $Q_{\theta^-}$：在线网络每完成固定次数的
+优化器更新，就把参数复制到目标网络。本文的同步周期为 \textbf{1000 次
+优化器更新}，约等于 4000 个智能体决策（在 4 帧/决策且不提前终止时）。
+
+\paragraph{$\varepsilon$-贪心探索。}
+训练时以概率 $\varepsilon$ 均匀随机选择动作，以概率 $1-\varepsilon$ 选择
+$\arg\max_a Q_\theta(s,a)$。本文采用线性衰减
+\begin{equation}
+\varepsilon_t = \varepsilon_{\mathrm{start}}
++ \frac{t}{T_{\mathrm{decay}}}\left(\varepsilon_{\mathrm{end}}-\varepsilon_{\mathrm{start}}\right),
+\qquad t<T_{\mathrm{decay}},
+\label{eq:epsilon}
+\end{equation}
+其中 $\varepsilon_{\mathrm{start}}=1.0$，$\varepsilon_{\mathrm{end}}=0.05$，
+$T_{\mathrm{decay}}=100{,}000$ 个智能体决策；之后保持 0.05。也就是说，
+探索在训练预算的前 10\% 内完成衰减，剩余 90\% 主要用于利用与微调。
+
+\subsection{Double DQN 与过高估计}
+
+DQN 的目标式~\eqref{eq:dqn-target} 中同时用目标网络\emph{选择}动作并
+\emph{评估}该动作。设真实的下一状态价值为 $Q^{*}(s',\cdot)$，但估计带有
+零均值噪声 $\epsilon_a$，即 $Q_{\theta^-}(s',a)=Q^{*}(s',a)+\epsilon_a$。
+于是
+\begin{equation}
+\mathbb{E}\left[\max_a Q_{\theta^-}(s',a)\right]
+\ge \max_a \mathbb{E}\left[Q_{\theta^-}(s',a)\right]
+= \max_a Q^{*}(s',a),
+\end{equation}
+这是 Jensen 不等式给出的下界；只要噪声存在，取最大值的期望就会系统性地
+高于真实最大值。这个现象称为\emph{最大化偏差}（maximization bias）。在
+奖励噪声较大、动作价值接近时，它会被反复传播并放大。
+
+Double DQN 把“选动作”和“评估动作”分开：
+\begin{equation}
+a^{*} = \arg\max_{a'} Q_{\theta}(s',a'),\qquad
+y^{\mathrm{Double}} = r + \gamma(1-d)\,Q_{\theta^-}(s',a^{*}).
+\label{eq:double-target}
+\end{equation}
+在线网络 $Q_\theta$ 负责选择，目标网络 $Q_{\theta^-}$ 负责评估。由于两个
+网络的参数不同，选择误差与评估误差不再完全相关，过高估计的期望被削弱。
+本文的 DQN 与 Double DQN 共用同一套环境、网络、回放、优化器和训练循环，
+\emph{唯一区别}是式~\eqref{eq:dqn-target} 与式~\eqref{eq:double-target}
+的目标计算，因此构成受控比较。
+
+\subsection{卷积 Q 网络}
+
+输入是 4 帧 $84\times84$ 灰度图，形状为 $(4,84,84)$，在进入网络前除以
+255 归一化到 $[0,1]$。网络结构见表~\ref{tab:cnn}。
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{CNN Q 网络结构。输出维度按 $84\times84$ 输入计算。}
+  \label{tab:cnn}
+  \begin{tabular}{lll}
+    \toprule
+    层 & 配置 & 输出 \\
+    \midrule
+    输入 & 4 帧灰度图 & $4\times84\times84$ \\
+    Conv1 & $32$ 个 $8\times8$ 卷积，步长 4，ReLU & $32\times20\times20$ \\
+    Conv2 & $64$ 个 $4\times4$ 卷积，步长 2，ReLU & $64\times9\times9$ \\
+    Conv3 & $64$ 个 $3\times3$ 卷积，步长 1，ReLU & $64\times7\times7$ \\
+    展平 & -- & $3136$ \\
+    FC1 & $3136\to512$，ReLU & $512$ \\
+    FC2 & $512\to7$ & $7$ 个动作的 $Q$ 值 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+该网络共有 1{,}687{,}719 个参数。卷积层提取局部边缘、砖块、管道、敌人等
+视觉模式；深层特征经过全连接层映射为 7 个动作的价值。与 Atari DQN 的
+$84\times84$ 输入结构一致，但本文没有使用帧间最大池化，而是直接堆叠 4 帧，
+让网络自己学习运动信息。
+
+\subsection{终止、截断与 bootstrap}\label{sec:bootstrap}
+
+强化学习中的“结束”有两种不同含义，必须区分：
+
+\begin{itemize}
+  \item \textbf{真实终止}（terminated）：死亡或通关。之后不再有未来奖励，
+        目标不应包含 bootstrap 项，即 $d=1$。
+  \item \textbf{时间截断}（truncated）：达到人为设定的决策上限（本文为
+        3000 个决策），但游戏本身没有结束。此时未来仍然存在，目标应使用
+        \emph{真实的最终观测} $s'$ 进行 bootstrap，即 $d=0$。
+\end{itemize}
+
+统一写成
+\begin{equation}
+y = r + \gamma(1-d)\,Q_{\theta^-}\!\left(s',a^{*}\right),
+\qquad
+d=\begin{cases}
+1, & \text{terminated},\\
+0, & \text{truncated}.
+\end{cases}
+\label{eq:done-mask}
+\end{equation}
+实现上，每个转移同时保存 \texttt{terminated} 和 \texttt{truncated} 两个
+标志；采样时只用 \texttt{terminated} 构造 mask。截断发生时，代码在
+\texttt{env.reset()} 之前把最后一次 \texttt{env.step()} 返回的观测压入
+帧堆叠并写入回放，因此 bootstrap 使用的是真实最终观测，而不是重置后的
+初始画面。该语义在长训前的单元检查中被显式验证。
+
+\subsection{奖励的来源与裁剪}\label{sec:reward}
+
+本项目\emph{不额外添加}进度、死亡、停滞或通关奖励。使用的奖励完全来自
+\texttt{gym-super-mario-bros} 环境实现，其内部由 7 个分量相加：
+progress、time、score、coins、powerup、completion、death。各分量的含义见
+表~\ref{tab:rewards}。
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{环境原生奖励分量（未由本项目修改）。}
+  \label{tab:rewards}
+  \begin{tabular}{ll}
+    \toprule
+    分量 & 含义 \\
+    \midrule
+    progress & 到达新的最远水平位置时给正奖励（单帧上限 5）\\
+    time & 游戏内计时减少时的负奖励 \\
+    score & 分数增加时给正奖励（除以 100）\\
+    coins & 收集金币时给正奖励 \\
+    powerup & 获得/失去强化状态时的奖励 \\
+    completion & 触碰旗杆时一次性 $+50$ \\
+    death & 死亡时 $-25$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+环境的 \texttt{reward\_range} 为 $[-15,15]$，\texttt{NESEnv.step()} 在返回
+前会把单帧奖励裁剪到该区间；因此死亡分量 $-25$ 实际以 $-15$ 进入训练。
+这是\emph{环境实现}的裁剪，不是本项目施加的。为了不混淆两种口径，日志中
+同时保存：
+\begin{itemize}
+  \item \texttt{raw\_return}：环境返回值的回合和（逐帧裁剪后）；
+  \item \texttt{raw\_return\_unclipped\_env}：环境内部未裁剪总和的回合和；
+  \item \texttt{env\_clip\_delta}：两者之差；
+  \item \texttt{reward\_components}：7 个分量的回合和。
+\end{itemize}
+报告中的“原始回报”默认指环境返回值的回合和，并明确标注裁剪口径。
+
+\subsection{评测协议}
+
+评测与训练严格分离：评测使用独立的环境实例，不更新参数，不写入回放池，
+不修改训练计数器或训练随机数状态；评测使用贪心策略（$\varepsilon=0$）。
+
+NES 模拟器在 \texttt{reset} 时恢复固定的 backup 状态，\texttt{seed} 不会
+改变初始游戏状态。因此，同一个策略在同一检查点上重复评测会产生\emph{完全
+相同}的轨迹；把重复评测当作独立样本会高估样本量。本文因此采用：
+\begin{itemize}
+  \item 每个检查点只做 1 个贪心评测回合；
+  \item 以 3 个独立训练 seed 作为统计单位，报告每个 seed 的结果、均值、
+        标准差以及通关数/3；
+  \item 通关率给出 Clopper--Pearson 精确 95\% 置信区间，并明确 $n=3$ 的
+        区间很宽，不能据此做强推断；
+  \item 主比较使用统一的 1{,}000{,}000 决策最终检查点；开发评测选出的
+        最佳检查点仅作为补充展示，并单独标注。
+\end{itemize}
+
+\subsection{训练算法}
+
+\begin{algorithm}[htbp]
+\caption{Double DQN 训练循环（与标准 DQN 仅目标式不同）}
+\label{alg:train}
+\begin{algorithmic}[1]
+\Require 环境 $\mathcal{E}$，回放池 $\mathcal{D}$，在线网络 $Q_\theta$，
+目标网络 $Q_{\theta^-}$，预算 $N$，预热步数 $W$，更新间隔 $K$
+\State 初始化 $\theta$，令 $\theta^-\leftarrow\theta$，清空 $\mathcal{D}$
+\State $s\leftarrow$ 预处理并堆叠 $\mathcal{E}$ 的初始观测
+\For{$t=1,\dots,N$}
+  \State 按式~\eqref{eq:epsilon} 计算 $\varepsilon_t$
+  \State 以 $\varepsilon_t$ 概率随机选 $a_t$，否则 $a_t\leftarrow\arg\max_a Q_\theta(s_t,a)$
+  \State 重复执行 $a_t$ 共 4 帧，累计奖励 $r_t$；若中途终止则提前停止
+  \State 预处理新观测并压入帧堆叠，得到 $s_{t+1}$
+  \State 记录 $(s_t,a_t,r_t,s_{t+1},\text{terminated},\text{truncated})$ 到 $\mathcal{D}$
+  \If{$|\mathcal{D}|\ge W$ 且 $t\bmod K=0$}
+    \State 采样小批量，按式~\eqref{eq:double-target} 计算 $y$
+    \State 对 Huber 损失~\eqref{eq:huber} 反传，裁剪梯度，更新 $\theta$
+    \If{优化器更新次数 $\bmod$ 1000 $=0$}
+      \State $\theta^-\leftarrow\theta$
+    \EndIf
+  \EndIf
+  \If{回合结束或达到决策上限}
+    \State 记录回合指标，重置环境与帧堆叠
+    \If{到达评测/检查点间隔}
+      \State 冻结参数做贪心评测并保存检查点
+    \EndIf
+  \EndIf
+\EndFor
+\end{algorithmic}
+\end{algorithm}

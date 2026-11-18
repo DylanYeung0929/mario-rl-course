@@ -1,0 +1,138 @@
+\section{最终效果与定量评估}\label{sec:results}
+
+\subsection{主比较：统一的 1M 最终检查点}
+
+主比较严格使用每个训练 seed 的 \textbf{1{,}000{,}000 决策最终检查点}，
+而不是从训练过程中挑选最好的一次。两种算法各 3 个 seed，评测为固定初始
+状态下的 1 个贪心回合（评测本身不更新参数）。
+
+\input{generated/aggregate_table.tex}
+
+表~\ref{tab:aggregate} 给出最终最远位置、原始回报与通关数。图~\ref{fig:final-bars}
+把 3 个 seed 的个体值画成黑点，柱高为均值，误差棒为标准差；图~\ref{fig:eval-curves}
+给出 100k 到 1M 的开发评测曲线（每个算法 3 个 seed 的均值与标准差，细线为
+单个 seed）。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_final_comparison.png}
+  \caption{最终 1M 检查点的最远位置与原始回报。柱为 3 个 seed 的均值，
+  黑点为单个 seed，误差棒为标准差。}
+  \label{fig:final-bars}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_eval_curves.png}
+  \caption{开发评测曲线（每 100k 一次，贪心）。粗线为 3 个 seed 的均值，
+  阴影为标准差，细线为单个 seed。}
+  \label{fig:eval-curves}
+\end{figure}
+
+\paragraph{如何解读。}
+Double DQN 的最终最远位置为 \DoubleFinalXMean$\pm$\DoubleFinalXStd，
+DQN 为 \DQNFinalXMean$\pm$\DQNFinalXStd；最终原始回报分别为
+\DoubleFinalRMean$\pm$\DoubleFinalRStd{} 和 \DQNFinalRMean$\pm$\DQNFinalRStd。
+通关数为 \DoubleClearCount/3（Double DQN）与 \DQNClearCount/3（DQN）。
+如果通关数仍为 0，则本节只报告“相对基线的前进与失败位置”，不会把最远
+位置的提升写成“通关”；如果出现通关，则同时给出通关视频与逐回合记录。
+
+\subsection{逐 seed 结果（不只报最佳）}
+
+表~\ref{tab:runs} 列出 6 次运行的实际完成量、环境帧数、优化更新数、训练
+最远位置、最终评测最远位置与墙钟时间。所有 seed 都保留；没有用“最佳 seed”
+替代整体结果。
+
+\input{generated/runs_table.tex}
+
+\subsection{通关率与样本量}
+
+每个训练 seed 的最终策略只做 1 个确定性贪心回合，因此“通关率”的统计单位
+是\emph{训练 seed}，不是重复评测回合。$n=3$ 时通关数的 Clopper--Pearson
+95\% 置信区间为：
+\begin{itemize}
+  \item Double DQN：\DoubleClearRate，95\% CI $[\DoubleCILow\%,\DoubleCIHigh\%]$；
+  \item DQN：\DQNClearRate，95\% CI $[\DQNCILow\%,\DQNCIHigh\%]$。
+\end{itemize}
+当通关数为 0 时，区间上界仍可能很高；当通关数为 3 时，下界也可能明显低于
+1。这是小样本的客观限制，不能据此宣称某算法“显著更优”。本文只报告
+描述性统计与区间，不做 $p$ 值或显著性声明。
+
+\subsection{开发评测最佳检查点（补充展示）}
+
+开发评测在 100k、200k、\dots、1M 各做一次贪心评测；按“评测最远位置最大”
+选出的最佳检查点见表~\ref{tab:best-dev}。它与主比较的 1M 最终检查点
+\emph{不同}：前者是开发阶段的模型选择结果，后者是统一预算下的冻结结果。
+两者分开报告，避免把“挑出来的最好一次”当成算法的主结果。
+
+\input{generated/best_dev_table.tex}
+
+全局最佳开发检查点来自 \BestDevAlgorithm{} seed \BestDevSeed{}，检查点
+步数 \BestDevStep，评测最远位置 \BestDevX。该结果仅用于展示“训练过程中
+曾经达到的水平”，不作为最终比较依据。
+
+\subsection{失败分析}
+
+表~\ref{tab:failures} 统计最终 1M 检查点的失败类型。图~\ref{fig:action-dist}
+给出最终贪心策略的动作频率，用来说明策略是否学会了“向右移动 + 跳跃”的
+基本组合，而不是只会原地或随机按键。
+
+\input{generated/failures_table.tex}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\textwidth]{figures/fig_action_distribution.png}
+  \caption{最终贪心策略的动作频率（每个算法 3 个 seed 的平均）。}
+  \label{fig:action-dist}
+\end{figure}
+
+失败位置以最终评测的最远 $x$ 为准。若失败集中在某个 $x$ 附近，说明策略
+在该障碍前反复死亡；若最远位置分布很分散，则说明策略对初始状态和早期
+动作更敏感。由于 1-1 的初始状态固定、评测为贪心，同一 seed 的重复评测会
+给出完全相同的失败轨迹；本文不把这种重复当作独立失败样本。
+
+\subsection{视频与定性观察}
+
+视频按预先定义的规则选择，不只看最好结果：
+
+\begin{itemize}
+  \item 基线：\texttt{artifacts/baselines/random\_ep00.mp4}、
+        \texttt{noop\_ep00.mp4}、\texttt{right\_a\_ep00.mp4}；
+  \item 早期/中期/最终：Double DQN 与 DQN 的 seed0 在 100k、500k、1M
+        检查点上的贪心回合；
+  \item 6 个 seed 的最终 1M 回合各一段，既包含最好的样例，也包含失败的
+        样例；
+  \item 若出现通关，完整通关轨迹单独保存并在索引中标记。
+\end{itemize}
+
+视频索引与 SHA256 位于 \texttt{report/videos/video\_index.json}。视频文件
+较大，保留在 X 盘，不进入普通 Git 历史；Git 中记录路径、大小和哈希。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/video_frames.png}
+  \caption{从基线、早期、中期、最终视频中抽取的代表帧（如该图存在）。}
+  \label{fig:video-frames}
+\end{figure}
+
+\subsection{与参考基线的对照}
+
+参考基线为随机动作（平均最远 $x=930$，3 个随机动作种子）、NOOP
+（$x=40$）和固定 right+A（$x=296$）。最终学习策略的最远位置见
+表~\ref{tab:aggregate}。需要区分两点：
+
+\begin{itemize}
+  \item 随机策略的\emph{单次最好}成绩可能很高（本实验 3 个回合中最大
+        1415），因此“超过随机均值”不等于“超过随机的最好一次”；
+  \item 固定 right+A 很快死亡，说明仅靠固定动作无法通过 1-1 的敌人和
+        坑洞；学习策略若能在更长时间内存活并走得更远，才说明它学到了
+        与画面相关的控制。
+\end{itemize}
+
+\subsection{结果解释的边界}
+
+本轮实验的结论受以下限制：单一关卡；每个算法 3 个训练 seed；评测为
+确定性贪心，重复评测不构成独立样本；没有做优先回放、Rainbow、PPO 等
+扩展；没有做独立的梯度裁剪消融。因此，本文只回答“在相同交互预算与相同
+代码路径下，DQN 与 Double DQN 在 1-1 上的表现差异”，不外推到其他关卡
+或“Double DQN 普遍更优”。

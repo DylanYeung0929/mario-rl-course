@@ -1,0 +1,148 @@
+\section{附录：环境、配置、命令与产物索引}\label{app:delivery}
+
+\subsection{环境版本}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{复现环境（Windows 11，Python 3.13.3）。}
+  \label{tab:versions}
+  \begin{tabular}{ll}
+    \toprule
+    组件 & 版本 \\
+    \midrule
+    Python & 3.13.3 \\
+    PyTorch & 2.9.1+cu128 \\
+    NumPy & 2.2.6 \\
+    Gymnasium & 1.4.0 \\
+    gym-super-mario-bros & 9.1.0 \\
+    nes-py & 9.0.1 \\
+    OpenCV & 5.1.0.95 \\
+    imageio / imageio-ffmpeg & 2.38.2 / 0.8.1 \\
+    硬件 & i9-14900HX, 63.8 GB RAM, RTX 4070 Laptop 8 GB \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+完整锁定见 \texttt{environment.lock.txt}；直接依赖见
+\texttt{requirements.txt}。
+
+\subsection{安装与验收命令}
+
+\begin{verbatim}
+cd X:/mario-rl-course
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install "numpy==2.2.6" \
+  "gymnasium==1.4.0" "gym-super-mario-bros==9.1.0" "nes-py==9.0.1" \
+  opencv-python-headless matplotlib pandas psutil pyyaml \
+  imageio imageio-ffmpeg tqdm
+.venv/Scripts/python.exe -m pip install "torch==2.9.1+cu128" \
+  --index-url https://download.pytorch.org/whl/cu128
+
+PYTHONPATH=src .venv/Scripts/python.exe scripts/check_env.py
+PYTHONPATH=src .venv/Scripts/python.exe scripts/check_pipeline.py
+PYTHONPATH=src .venv/Scripts/python.exe scripts/preflight.py
+\end{verbatim}
+
+\subsection{正式配置要点}
+
+\begin{verbatim}
+env:   SuperMarioBros-1-1-v0, SIMPLE_MOVEMENT, frame_skip=4,
+       max_episode_decisions=3000
+pre:   gray 84x84, stack=4, uint8, /255 inside network
+agent: gamma=0.99, lr=1e-4, batch=32, replay=50000,
+       warmup=20000 decisions, train_every=4,
+       target_sync=1000 updates, epsilon 1.0->0.05 over 100k decisions,
+       grad_clip=40, Adam, Double DQN on/off
+train: 1,000,000 decisions per run, eval+checkpoint every 100k,
+       1 greedy eval episode, per-run wall cap 120 min
+\end{verbatim}
+
+\subsection{六次正式运行命令}
+
+\begin{verbatim}
+PYTHONPATH=src .venv/Scripts/python.exe -m mario_rl.train \
+  --config configs/formal.yaml --run-id formal_double_dqn_seed0 --seed 0
+PYTHONPATH=src .venv/Scripts/python.exe -m mario_rl.train \
+  --config configs/formal.yaml --run-id formal_dqn_seed0 --seed 0 --no-double-dqn
+... seeds 1 and 2 with the same pattern ...
+\end{verbatim}
+
+串行编排脚本为 \texttt{scripts/orchestrate\_formal.py}；它按
+Double seed0、DQN seed0、Double seed1、DQN seed1、Double seed2、DQN seed2
+的顺序执行，并在每次运行结束后写 \texttt{results/index.jsonl}、提交并推送
+轻量摘要。
+
+\subsection{计数口径}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{三个容易混淆的计数单位。}
+  \label{tab:units}
+  \begin{tabular}{p{3.3cm}p{10.8cm}}
+    \toprule
+    名称 & 定义 \\
+    \midrule
+    智能体决策（agent decision） & 一次动作选择；默认对应 4 个底层帧，
+    中途终止时可能少于 4 帧。$\varepsilon$ 衰减、训练预算、回合上限均以它为单
+    位。 \\
+    环境帧（env frame） & NES 模拟器实际推进的一帧（60 Hz）。动作重复、
+    环境吞吐、视频帧率以它为单位。 \\
+    优化器更新（optimizer update） & 一次 Adam 参数更新（batch 32）。
+    目标网络每 1000 次更新同步一次；按每 4 个决策更新一次估算，约等于
+    4000 个决策。 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{日志与检查点}
+
+每次运行的目录结构：
+
+\begin{verbatim}
+runs/<run_id>/
+  config.yaml, config.json, env.json, versions.json, gpu.json
+  run_identity.json, git_identity.json, code_sha256.json
+  episodes.jsonl      # 逐回合：回报、分量、最远x、通关、失败类型、动作计数
+  updates.jsonl       # 每100次更新：loss、Q、TD、梯度范数、裁剪标志
+  resources.jsonl     # 每10秒：CPU/RAM/GPU/显存/温度/功耗
+  eval_episodes.jsonl, eval_summary.jsonl
+  checkpoints/*.pt    # 每100k与final；SHA256记录在 checkpoints.jsonl
+  videos/*.mp4        # 最终评测录像
+  stdout.log, run_summary.json
+\end{verbatim}
+
+检查点包含在线网络、目标网络、优化器、计数器、$\varepsilon$ 进度、配置
+与 Python/NumPy/PyTorch/CUDA RNG；不包含回放池与模拟器状态。
+
+\subsection{交付清单与大文件}
+
+交付内容：
+
+\begin{itemize}
+  \item 报告 PDF 与 LaTeX 源码（本文件）；
+  \item 算法源码、配置、依赖锁定、复现说明；
+  \item 每次运行的日志、评测 JSONL、检查点与视频；
+  \item 曲线图、代码截图、实验索引、SHA256 清单；
+  \item GitHub private 仓库：\url{https://github.com/DylanYeung0929/mario-rl-course}。
+\end{itemize}
+
+大文件（权重、视频）保留在 X 盘，Git 只记录路径、大小与 SHA256；
+\texttt{delivery/artifact\_index.json} 与 \texttt{delivery/SHA256SUMS.txt}
+提供完整索引。当前未配置网盘同步，因此这些大文件只有本地副本；这一点在
+第~\ref{sec:self} 节也列为局限。
+
+\subsection{复现步骤}
+
+\begin{enumerate}[leftmargin=1.6em]
+  \item 按附录 B 创建虚拟环境并安装依赖；
+  \item 运行 \texttt{scripts/check\_env.py}、\texttt{check\_pipeline.py}、
+        \texttt{preflight.py}，确认全部通过；
+  \item 运行 \texttt{scripts/orchestrate\_formal.py}（约 9--10 小时），
+        或按附录 D 单独运行任意 seed；
+  \item 运行 \texttt{scripts/analyze\_results.py} 生成表格与曲线；
+  \item 运行 \texttt{scripts/make\_videos.py} 生成评测视频；
+  \item 运行 \texttt{scripts/collect\_artifacts.py} 生成 SHA256 索引；
+  \item 在 \texttt{report/} 下执行两次 \texttt{xelatex report.tex} 编译报告。
+\end{enumerate}
