@@ -222,5 +222,57 @@
     "final_checkpoint_sha256": "c79ea69566b671283323acdc6cfcf9c21ecafd6f2ab2fd45a9203337e1e7dd3e",
     "config_sha256": "b5466a962e5d83e9850b3a8872c3d2bef7ca978bffeac03b9bac727fcef8d0f0",
     "git_commit": "7ea641a7dafa6f3e6ab3d972ad1401d46b56c7d8"
+  },
+  {
+    "run_id": "formal_double_dqn_seed2",
+    "algorithm": "double_dqn",
+    "seed": 2,
+    "finished_at": "2026-11-18T23:13:39",
+    "stop_reason": "completed",
+    "agent_steps": 900000,
+    "env_frames": 3592318,
+    "updates": 220001,
+    "episodes": 6758,
+    "wall_min": 95.12,
+    "agent_steps_per_s": 157.69,
+    "final_eval": {
+      "n": 1,
+      "clear_rate": 0.0,
+      "death_rate": 1.0,
+      "timeout_rate": 0.0,
+      "failures": {
+        "death": 1
+      },
+      "raw_return": {
+        "mean": 629.0,
+        "std": 0.0,
+        "min": 629.0,
+        "max": 629.0
+      },
+      "max_x_pos": {
+        "mean": 699.0,
+        "std": 0.0,
+        "min": 699.0,
+        "max": 699.0
+      },
+      "episode_length_decisions": {
+        "mean": 66.0,
+        "std": 0.0,
+        "min": 66.0,
+        "max": 66.0
+      },
+      "episode_length_frames": {
+        "mean": 264.0,
+        "std": 0.0,
+        "min": 264.0,
+        "max": 264.0
+      },
+      "agent_step": 900000,
+      "kind": "final"
+    },
+    "final_checkpoint_sha256": "e3226b210819c0df50bd38646d867c5d6a143f5a6df2a8564fb7a7ade57be13a",
+    "config_sha256": "253d91b62c4362eb1e6fb6a38230aaa354f073b9ee0d40c8536d01b5368a1c21",
+    "git_commit": "eebf0b9edfd87cf219ab613498fb83aac3ec162c",
+    "note": "restarted after low-memory background kill; 900k common budget"
   }
 ]
