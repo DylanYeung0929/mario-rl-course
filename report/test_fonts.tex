@@ -1,0 +1,31 @@
+\documentclass[11pt,a4paper,fontset=none]{ctexart}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\setsansfont{Arial}
+\setmonofont{Consolas}
+\setCJKmainfont{SimSun}[AutoFakeBold=2.0,AutoFakeSlant=0.2]
+\setCJKsansfont{SimHei}[AutoFakeBold=2.0]
+\setCJKmonofont{SimSun}
+\newCJKfontfamily\heiti{SimHei}[AutoFakeBold=2.0]
+\usepackage{amsmath}
+\usepackage{unicode-math}
+\setmathfont{Cambria Math}
+\ctexset{
+  section/format={\Large\bfseries\heiti},
+  subsection/format={\large\bfseries\heiti},
+  subsubsection/format={\normalsize\bfseries\heiti}
+}
+\begin{document}
+\section{测试章节 Test Section}
+正文中文宋体，English and numbers 12345。公式：
+\begin{equation}
+Q(s,a) \leftarrow Q(s,a) + \alpha \left[ r + \gamma \max_{a'} Q(s',a') - Q(s,a) \right]
+\end{equation}
+Double DQN 目标：
+\begin{equation}
+y = r + \gamma (1-d)\, Q_{\theta^-}\!\left(s', \arg\max_{a'} Q_{\theta}(s',a')\right)
+\end{equation}
+集合符号 $\mathbb{R}^{4\times84\times84}$，期望 $\mathbb{E}[\cdot]$，范数 $\|x\|_2$。
+\subsection{小节}
+测试 \textbf{加粗中文} 和 \emph{斜体}。
+\end{document}
