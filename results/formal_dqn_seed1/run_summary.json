@@ -1,0 +1,116 @@
+{
+  "run_id": "formal_dqn_seed1",
+  "stop_reason": "completed",
+  "units": {
+    "agent_decisions": "one action selection (frame_skip raw frames, minus early stops)",
+    "env_frames": "raw NES emulator frames advanced",
+    "optimizer_updates": "one Adam step on a batch of 32 transitions",
+    "target_sync_period": "1000 optimizer updates",
+    "target_sync_period_decisions_approx": 4000,
+    "epsilon_unit": "agent decisions"
+  },
+  "epsilon_schedule": {
+    "start": 1.0,
+    "end": 0.05,
+    "decay_decisions": 100000,
+    "value_at_0": 1.0,
+    "value_at_decay_end": 0.05,
+    "value_at_budget_end": 0.05
+  },
+  "agent_steps": 900000,
+  "agent_decisions": 900000,
+  "env_frames": 3591118,
+  "updates": 220001,
+  "episodes": 7651,
+  "wall_elapsed_s": 6430.28,
+  "agent_steps_per_s": 139.96,
+  "env_frames_per_s": 558.47,
+  "updates_per_s": 34.21,
+  "time_breakdown_s": {
+    "env_step": 3327.8,
+    "action_selection": 1604.84,
+    "preprocess": 303.95,
+    "optimizer_update": 1131.68
+  },
+  "replay_size": 50000,
+  "final_checkpoint_sha256": "c79ea69566b671283323acdc6cfcf9c21ecafd6f2ab2fd45a9203337e1e7dd3e",
+  "final_eval": {
+    "n": 1,
+    "clear_rate": 0.0,
+    "death_rate": 1.0,
+    "timeout_rate": 0.0,
+    "failures": {
+      "death": 1
+    },
+    "raw_return": {
+      "mean": 639.0,
+      "std": 0.0,
+      "min": 639.0,
+      "max": 639.0
+    },
+    "max_x_pos": {
+      "mean": 710.0,
+      "std": 0.0,
+      "min": 710.0,
+      "max": 710.0
+    },
+    "episode_length_decisions": {
+      "mean": 79.0,
+      "std": 0.0,
+      "min": 79.0,
+      "max": 79.0
+    },
+    "episode_length_frames": {
+      "mean": 316.0,
+      "std": 0.0,
+      "min": 316.0,
+      "max": 316.0
+    },
+    "agent_step": 900000,
+    "kind": "final"
+  },
+  "cfg": {
+    "env": {
+      "env_id": "SuperMarioBros-1-1-v0",
+      "action_set": "SIMPLE_MOVEMENT",
+      "frame_skip": 4,
+      "max_episode_decisions": 3000,
+      "render_mode": null
+    },
+    "preprocess": {
+      "gray_size": 84,
+      "stack": 4
+    },
+    "agent": {
+      "gamma": 0.99,
+      "lr": 0.0001,
+      "batch_size": 32,
+      "replay_size": 50000,
+      "warmup_agent_steps": 20000,
+      "train_every": 4,
+      "target_sync_updates": 1000,
+      "epsilon_start": 1.0,
+      "epsilon_end": 0.05,
+      "epsilon_decay_agent_steps": 100000,
+      "double_dqn": false,
+      "huber_delta": 1.0,
+      "grad_clip": 40.0,
+      "eval_epsilon": 0.0,
+      "optimizer": "adam",
+      "device": "cuda"
+    },
+    "train": {
+      "seed": 1,
+      "total_agent_steps": 900000,
+      "eval_every_agent_steps": 100000,
+      "eval_episodes": 1,
+      "eval_seeds": [
+        0
+      ],
+      "checkpoint_every_agent_steps": 100000,
+      "log_update_every": 100,
+      "max_wall_clock_min": 120,
+      "out_root": "runs"
+    }
+  }
+}
