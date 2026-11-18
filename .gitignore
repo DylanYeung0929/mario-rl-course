@@ -9,6 +9,7 @@ __pycache__/
 # Training outputs: weights, videos, logs are large and machine-specific.
 runs/
 artifacts/
+snapshots/
 
 # Local tooling
 .pytest_cache/

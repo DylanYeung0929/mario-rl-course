@@ -111,13 +111,47 @@ def write_json(path: Path, obj: Any) -> None:
         json.dump(obj, fh, ensure_ascii=False, indent=2, default=json_default)
 
 
+def git_identity(root: Path) -> dict[str, Any]:
+    """Record the exact code version used by a run (no push, read-only)."""
+    import subprocess
+
+    def run(*cmd: str) -> str:
+        try:
+            return subprocess.run(
+                cmd, cwd=root, capture_output=True, text=True, timeout=10, check=False
+            ).stdout.strip()
+        except Exception as exc:
+            return f"ERROR: {exc}"
+
+    return {
+        "commit": run("git", "rev-parse", "HEAD"),
+        "branch": run("git", "rev-parse", "--abbrev-ref", "HEAD"),
+        "dirty_status": run("git", "status", "--porcelain"),
+        "diff_stat": run("git", "diff", "--stat"),
+    }
+
+
 def save_run_metadata(run_dir: Path, cfg: Config, args: argparse.Namespace, env) -> None:
+    root = Path(__file__).resolve().parents[2]
     write_json(run_dir / "versions.json", versions_info())
     write_json(run_dir / "gpu.json", gpu_info())
     write_json(run_dir / "env.json", env_metadata(env))
     write_json(run_dir / "config.json", cfg.to_dict())
     save_config(cfg, run_dir / "config.yaml")
-    write_json(run_dir / "code_sha256.json", code_manifest(Path(__file__).resolve().parents[2]))
+    write_json(run_dir / "code_sha256.json", code_manifest(root))
+    write_json(run_dir / "git_identity.json", git_identity(root))
+    write_json(
+        run_dir / "run_identity.json",
+        {
+            "run_id": run_dir.name,
+            "started_at": now_iso(),
+            "config_sha256": sha256_file(run_dir / "config.json"),
+            "purpose": "controlled comparison DQN vs Double DQN on SuperMarioBros-1-1-v0",
+            "algorithm": "double_dqn" if cfg.agent.double_dqn else "dqn",
+            "seed": cfg.train.seed,
+            "budget_agent_decisions": cfg.train.total_agent_steps,
+        },
+    )
     (run_dir / "command.txt").write_text(" ".join([Path(os.sys.executable).name, *os.sys.argv]) + "\n", encoding="utf-8")
     replay_mb = ReplayBuffer.memory_bytes(cfg.agent.replay_size) / 2**20
     (run_dir / "replay_memory.txt").write_text(
@@ -208,6 +242,7 @@ def main() -> None:
     stack.reset(preprocess_frame(raw, cfg.preprocess.gray_size))
 
     ep_return = 0.0
+    ep_unclipped_return = 0.0
     ep_components = {k: 0.0 for k in REWARD_COMPONENTS}
     ep_decisions = 0
     ep_frames = 0
@@ -246,6 +281,10 @@ def main() -> None:
                 raw, reward, terminated, truncated, info = env.step(action)
                 step_reward += float(reward)
                 ep_return += float(reward)
+                # Environment-internal unclipped sum (before the env's own
+                # [-15, 15] per-frame clamp); this project does NOT clip or
+                # shape rewards itself.
+                ep_unclipped_return += float(info.get("reward_total_unclipped", reward))
                 ep_frames += 1
                 train_state["env_frames"] += 1
                 for k in REWARD_COMPONENTS:
@@ -266,6 +305,12 @@ def main() -> None:
 
             limit_reached = ep_decisions >= cfg.env.max_episode_decisions and not (terminated or truncated)
             truncated_by_limit = bool(truncated or limit_reached)
+            if truncated_by_limit and not terminated:
+                # `raw` is the final observation returned by the last env.step
+                # above.  It is pushed into `next_stack` BEFORE the episode
+                # reset below, so the TD target bootstraps from the real final
+                # observation, never from the reset frame.
+                pass
             replay.push(obs_stack, action, step_reward, next_stack, terminated, truncated_by_limit)
 
             # ------------------------------------------------------- learning
@@ -291,8 +336,13 @@ def main() -> None:
                             "epsilon": round(eps, 6),
                             "lr": cfg.agent.lr,
                             "replay_size": len(replay),
+                            "target_sync_updates": cfg.agent.target_sync_updates,
+                            "target_sync_count": train_state["updates"] // cfg.agent.target_sync_updates,
                             "update_time_ms": round((time.perf_counter() - t0) * 1000, 3),
-                            **{k: round(v, 6) for k, v in stats.items()},
+                            **{
+                                k: (bool(v) if isinstance(v, bool) else round(v, 6))
+                                for k, v in stats.items()
+                            },
                         }
                     )
 
@@ -311,6 +361,8 @@ def main() -> None:
                         "agent_step_end": train_state["agent_step"],
                         "env_frames_end": train_state["env_frames"],
                         "raw_return": round(ep_return, 4),
+                        "raw_return_unclipped_env": round(ep_unclipped_return, 4),
+                        "env_clip_delta": round(ep_return - ep_unclipped_return, 4),
                         "reward_components": {k: round(v, 4) for k, v in ep_components.items()},
                         "max_x_pos": int(ep_max_x),
                         "clear": flag,
@@ -320,6 +372,7 @@ def main() -> None:
                         "episode_length_frames": ep_frames,
                         "epsilon_last": round(eps, 6),
                         "action_counts": ep_actions.tolist(),
+                        "bootstrap_on_truncation": bool(truncated_by_limit and not terminated),
                         "episode_wall_s": round(time.time() - episode_start_wall, 3),
                     }
                 )
@@ -328,6 +381,7 @@ def main() -> None:
                 raw, info = env.reset(seed=cfg.train.seed + train_state["episodes"])
                 stack.reset(preprocess_frame(raw, cfg.preprocess.gray_size))
                 ep_return = 0.0
+                ep_unclipped_return = 0.0
                 ep_components = {k: 0.0 for k in REWARD_COMPONENTS}
                 ep_decisions = 0
                 ep_frames = 0
@@ -462,7 +516,24 @@ def main() -> None:
         summary = {
             "run_id": run_id,
             "stop_reason": stop_reason,
+            "units": {
+                "agent_decisions": "one action selection (frame_skip raw frames, minus early stops)",
+                "env_frames": "raw NES emulator frames advanced",
+                "optimizer_updates": "one Adam step on a batch of 32 transitions",
+                "target_sync_period": f"{cfg.agent.target_sync_updates} optimizer updates",
+                "target_sync_period_decisions_approx": cfg.agent.target_sync_updates * cfg.agent.train_every,
+                "epsilon_unit": "agent decisions",
+            },
+            "epsilon_schedule": {
+                "start": cfg.agent.epsilon_start,
+                "end": cfg.agent.epsilon_end,
+                "decay_decisions": cfg.agent.epsilon_decay_agent_steps,
+                "value_at_0": epsilon_by_step(0, cfg),
+                "value_at_decay_end": epsilon_by_step(cfg.agent.epsilon_decay_agent_steps, cfg),
+                "value_at_budget_end": epsilon_by_step(cfg.train.total_agent_steps, cfg),
+            },
             "agent_steps": train_state["agent_step"],
+            "agent_decisions": train_state["agent_step"],
             "env_frames": train_state["env_frames"],
             "updates": train_state["updates"],
             "episodes": train_state["episodes"],

@@ -21,6 +21,7 @@ REWARD_COMPONENTS = ("progress", "time", "score", "coins", "powerup", "completio
 def _new_episode_record() -> dict[str, Any]:
     return {
         "raw_return": 0.0,
+        "raw_return_unclipped_env": 0.0,
         "components": {k: 0.0 for k in REWARD_COMPONENTS},
         "max_x_pos": 0,
         "env_frames": 0,
@@ -71,6 +72,11 @@ def run_episode(
             for k in range(cfg.env.frame_skip):
                 raw, reward, terminated, truncated, info = env.step(action)
                 rec["raw_return"] += float(reward)
+                # Unclipped environment internal sum (env clamps each frame to
+                # [-15, 15]; the project itself neither clips nor shapes).
+                rec["raw_return_unclipped_env"] += float(
+                    info.get("reward_total_unclipped", reward)
+                )
                 rec["env_frames"] += 1
                 for key in REWARD_COMPONENTS:
                     rec["components"][key] += float(info["reward_components"].get(key, 0.0))

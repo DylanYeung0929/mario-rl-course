@@ -114,12 +114,19 @@ class DQNAgent:
             # logging steps (every log_update_every optimizer updates).
             return {}
         td = (targets - q_values).detach()
+        grad_norm_value = float(grad_norm.item())
         return {
             "loss": float(loss.item()),
             "q_mean": float(q_values.mean().item()),
+            "q_abs_max": float(q_values.abs().max().item()),
             "target_mean": float(targets.mean().item()),
             "td_abs_mean": float(td.abs().mean().item()),
-            "grad_norm": float(grad_norm.item()),
+            "td_abs_max": float(td.abs().max().item()),
+            # NOTE: clip_grad_norm_ returns the total norm BEFORE clipping.
+            # The value below is therefore the pre-clip norm.
+            "grad_norm_preclip": grad_norm_value,
+            "grad_clip": float(self.cfg.grad_clip),
+            "grad_clipped": bool(grad_norm_value > self.cfg.grad_clip),
         }
 
     @torch.no_grad()

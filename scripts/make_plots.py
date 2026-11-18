@@ -83,7 +83,7 @@ def plot_run(run_dir: Path) -> None:
             ("loss", "Huber loss"),
             ("q_mean", "mean Q"),
             ("td_abs_mean", "|TD error|"),
-            ("grad_norm", "grad norm"),
+            ("grad_norm_preclip", "grad norm (pre-clip)"),
         ]
         w = min(50, max(1, len(u) // 20))
         for ax, (key, label) in zip(axes.flat, series):

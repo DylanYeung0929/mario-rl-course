@@ -89,7 +89,7 @@ def main() -> None:
     before_target = [p.detach().clone() for p in agent.target.parameters()]
     stats = agent.update(batch, collect_stats=True)
     check("loss_finite", np.isfinite(stats["loss"]), stats)
-    check("grad_norm_finite", np.isfinite(stats["grad_norm"]), stats["grad_norm"])
+    check("grad_norm_finite", np.isfinite(stats["grad_norm_preclip"]), stats["grad_norm_preclip"])
     online_changed = any(not torch.equal(a, b) for a, b in zip(before_online, agent.online.parameters()))
     target_unchanged = all(torch.equal(a, b) for a, b in zip(before_target, agent.target.parameters()))
     check("gradient_updates_online_only", online_changed and target_unchanged)
