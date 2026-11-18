@@ -4,6 +4,10 @@
 **CNN + Double DQN** 智能体控制马里奥。同一代码路径可通过配置切换标准
 DQN 与 Double DQN，用于受控比较。
 
+- 代码仓库（private）：https://github.com/DylanYeung0929/mario-rl-course
+- 阶段一验收报告：`PHASE1_VALIDATION.md`
+- 调试记录：`DEBUG_NOTES.md`
+
 ## 1. 环境与版本（实测）
 
 | 项目 | 值 |
@@ -88,7 +92,14 @@ PYTHONPATH=src .venv/Scripts/python.exe -m mario_rl.train \
 # 训练（标准 DQN，相同配置）
 PYTHONPATH=src .venv/Scripts/python.exe -m mario_rl.train \
   --config configs/base.yaml --run-id dqn_seed0 --no-double-dqn
+
+# 正式受控比较（1M 决策/seed，grad_clip=40，每 100k 评测与保存）
+PYTHONPATH=src .venv/Scripts/python.exe -m mario_rl.train \
+  --config configs/formal.yaml --run-id double_dqn_seed0 --seed 0
 ```
+
+`configs/smoke.yaml` 与 `configs/resume_test.yaml` 仅用于系统验收，不代表
+学习实验。
 
 ## 6. 计数口径
 

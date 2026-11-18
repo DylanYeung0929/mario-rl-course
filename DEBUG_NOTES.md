@@ -34,6 +34,58 @@
 - **验证**：见 `artifacts/` 下安装记录；`torch.cuda.is_available()==True`，
   `torch.__version__ == 2.9.1+cu128`。
 
-## D3. 待补充
+## D3. 检查点合并后 ZIP 校验发现块内损坏
 
-后续环境验收、短程试跑中的真实报错会继续记录在本文件。
+- **现象**：首次 16 路分块合并后文件为 2,876,433,761 B，比 Content-Length
+  2,862,036,321 B 多 14,397,440 B；`python -m zipfile -t` 报告
+  `functorch/_C.cp313-win_amd64.pyd` 损坏。
+- **原因**：`part_04`/`part_14` 在“记录进度”之后仍被旧 curl 继续写入，
+  随后又按旧进度追加了子块，导致这两块重复拼接。
+- **修复**：删除这两块，按其完整 Range 重新分成 8 个子块下载（共 16 个
+  子块），按全局顺序合并；校验总字节数等于 2,862,036,321，ZIP 测试无报错。
+- **验证**：`torch==2.9.1+cu128` 导入成功，`torch.cuda.is_available()==True`。
+
+## D4. check_env.py 写 JSON 时 `np.int64` 不可序列化
+
+- **现象**：环境验收全部执行完毕后，`json.dump(report)` 抛
+  `TypeError: Object of type int64 is not JSON serializable`。
+- **原因**：nes-py 的 `info` 字段和部分计数值是 NumPy 标量。
+- **修复**：在 `utils.py` 增加 `json_default`，统一转换 `np.integer` /
+  `np.floating` / `np.ndarray` / `np.bool_`；`JsonlWriter` 与 `write_json`
+  全部使用它。
+- **验证**：`scripts/check_env.py` 输出完整 `env_check.json`。
+
+## D5. 检查点无法用 `weights_only=True` 加载
+
+- **现象**：`torch.load(..., weights_only=True)` 报
+  `Unsupported global: torch.torch_version.TorchVersion`。
+- **原因**：检查点里直接保存了 `torch.__version__`，在 PyTorch 2.9 中它是
+  `TorchVersion` 对象而非纯 `str`。
+- **修复**：保存时改为 `str(torch.__version__)`；RNG 状态也改成纯
+  primitives/tensor（NumPy 状态数组转成 CPU tensor），避免 pickle 任意对象。
+- **验证**：`scripts/check_pipeline.py` 的 `checkpoint_roundtrip_weights` 与
+  `checkpoint_roundtrip_state` 通过；加载 final.pt 复现评测值
+  `max_x=436, return=196`，与 `final_eval.json` 完全一致。
+
+## D6. 评测达到决策上限时未标记为截断
+
+- **现象**：短程试跑的最终评测在 1000 决策处结束，但 `failure_reason`
+  记为 `incomplete`，`timeout_rate=0`。
+- **原因**：`run_episode` 的 for 循环自然结束后，没有把“达到
+  `max_episode_decisions`”显式标记成 `truncated`；训练循环里有这个处理，
+  评测路径漏了。
+- **修复**：循环结束后若未终止且决策数达到上限，置 `truncated=True`。
+- **验证**：重跑 `smoke_double_seed0_v2`，最终评测按真实结果分类为
+  `death`；达到上限的场景会记为 `timeout`。
+
+## D7. 奖励尺度下梯度裁剪过强（待确认的参数调整）
+
+- **现象**：55k 决策试点中，90.8% 的优化器更新 `grad_norm > 10`，
+  中位数 28.75，p90 89.71，说明 `grad_clip=10` 对绝大多数更新都做了缩放。
+- **原因**：环境原始奖励范围 `[-15,15]`、4 帧累加后单步回报可达 ±60，
+  其梯度量级明显大于 Atari 常用的裁剪后奖励（±1）设定；若直接沿用
+  `clip=10`，有效学习率会被压得过低。
+- **候选修复**：正式训练将 `grad_clip` 调到 40（约保留 p75 以内的原始
+  梯度，仍能抑制极端值），其余超参数不变；先用短程开发评测验证不出现
+  NaN/发散，再冻结进入正式比较。
+- **状态**：**尚未修改 `configs/base.yaml`，等待确认后执行**。

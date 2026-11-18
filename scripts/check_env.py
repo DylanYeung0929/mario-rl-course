@@ -102,6 +102,24 @@ def main() -> None:
         "video": str(out / "random_rollout.mp4"),
     }
 
+    # ---- four consecutive preprocessed frames / stack example -----------
+    env.reset(seed=5)
+    recent = []
+    for i in range(60):
+        obs, _, te, tr, _ = env.step(1)  # hold right
+        recent.append(preprocess_frame(obs, 84))
+        if te or tr:
+            env.reset(seed=5)
+    recent = recent[-4:]
+    for j, fr in enumerate(recent):
+        imageio.imwrite(out / f"stack_frame_{j}.png", fr)
+    imageio.imwrite(out / "stack_4frames_montage.png", np.concatenate(recent, axis=1))
+    report["stack_example"] = {
+        "frames": [str(out / f"stack_frame_{j}.png") for j in range(4)],
+        "montage": str(out / "stack_4frames_montage.png"),
+        "montage_shape": list(np.concatenate(recent, axis=1).shape),
+    }
+
     # ---- determinism ----------------------------------------------------
     def rollout(seed: int, actions: list[int]):
         e = make_env("SuperMarioBros-1-1-v0", "SIMPLE_MOVEMENT", render_mode=None)

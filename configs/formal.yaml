@@ -1,0 +1,46 @@
+# Formal controlled comparison DQN vs Double DQN (1M decisions per seed).
+# Two algorithms x three training seeds.  Only --double-dqn / --no-double-dqn
+# differs between the two arms.
+env:
+  env_id: SuperMarioBros-1-1-v0
+  action_set: SIMPLE_MOVEMENT
+  frame_skip: 4
+  max_episode_decisions: 3000
+  render_mode: null
+
+preprocess:
+  gray_size: 84
+  stack: 4
+
+agent:
+  gamma: 0.99
+  lr: 0.0001
+  batch_size: 32
+  replay_size: 50000
+  warmup_agent_steps: 20000
+  train_every: 4
+  target_sync_updates: 1000
+  epsilon_start: 1.0
+  epsilon_end: 0.05
+  epsilon_decay_agent_steps: 100000
+  double_dqn: true
+  huber_delta: 1.0
+  # Pilot: 90.8% of updates had grad_norm > 10 (median 28.8, p90 89.7)
+  # because the raw env reward is in [-15, 15] per frame.
+  grad_clip: 40.0
+  eval_epsilon: 0.0
+  optimizer: adam
+  device: cuda
+
+train:
+  seed: 0
+  total_agent_steps: 1000000
+  # Evaluation is deterministic: one greedy episode per checkpoint is enough;
+  # repeated seeds would replay identical trajectories.
+  eval_every_agent_steps: 100000
+  eval_episodes: 1
+  eval_seeds: [0]
+  checkpoint_every_agent_steps: 100000
+  log_update_every: 100
+  max_wall_clock_min: 120
+  out_root: runs
