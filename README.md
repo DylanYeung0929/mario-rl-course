@@ -129,3 +129,9 @@ PyTorch RNG 状态。**不保存回放池和模拟器状态**，因此恢复后�
 - van Hasselt et al., *Deep Reinforcement Learning with Double Q-learning*, AAAI 2016.
 - gym-super-mario-bros: https://github.com/Kautenja/gym-super-mario-bros
 - nes-py: https://github.com/Kautenja/nes-py
+
+## 许可证 / License
+
+本仓库中由 DylanYeung0929 有权重新授权的原创内容采用 [MITNC-1.1](LICENSE)。第三方代码、依赖、合作成果、数据集、赛题、游戏内容、图片、字体和其他素材仍适用各自的原有许可与权利声明。MITNC-1.1 是源代码可用许可证，不是 OSI 认可的开源许可证。
+
+Original material in this repository that DylanYeung0929 has the right to relicense is available under [MITNC-1.1](LICENSE). Third-party code, dependencies, jointly authored works, datasets, problem statements, game content, images, fonts and other assets remain subject to their own licenses and rights. MITNC-1.1 is source-available, not an OSI-approved open-source license.
